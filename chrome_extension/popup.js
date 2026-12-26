@@ -1,0 +1,104 @@
+const baseUrlInput = document.getElementById("baseUrl");
+const appSelect = document.getElementById("appSelect");
+const manualIdInput = document.getElementById("manualId");
+const refreshBtn = document.getElementById("refreshBtn");
+const fillBtn = document.getElementById("fillBtn");
+const statusBox = document.getElementById("statusBox");
+const logList = document.getElementById("logList");
+
+function setStatus(message, kind = "info") {
+  statusBox.hidden = false;
+  statusBox.className = "status" + (kind === "warn" ? " warn" : kind === "error" ? " error" : "");
+  statusBox.textContent = message;
+}
+
+function setLogs(items) {
+  logList.innerHTML = "";
+  for (const text of items) {
+    const li = document.createElement("li");
+    li.textContent = text;
+    logList.appendChild(li);
+  }
+}
+
+async function loadApplications() {
+  const baseUrl = baseUrlInput.value.trim().replace(/\/+$/, "");
+  await chrome.storage.local.set({ baseUrl });
+  setStatus("Loading applications from Django...");
+  setLogs([]);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/applications/`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const apps = data.applications || [];
+
+    appSelect.innerHTML = "";
+    if (apps.length === 0) {
+      appSelect.innerHTML = '<option value="">No approved/review apps found</option>';
+      setStatus("No applications ready. Create one on the dashboard first.", "warn");
+      return;
+    }
+
+    for (const app of apps) {
+      const opt = document.createElement("option");
+      opt.value = app.id;
+      opt.textContent = `${app.applicant_name_en} — ${app.service_name_en} (${app.status})`;
+      appSelect.appendChild(opt);
+    }
+    setStatus(`Loaded ${apps.length} application(s).`);
+  } catch (err) {
+    setStatus(`Failed to connect to Django: ${err.message}`, "error");
+  }
+}
+
+async function autoFillActiveTab() {
+  const baseUrl = baseUrlInput.value.trim().replace(/\/+$/, "");
+  const appId = manualIdInput.value.trim() || appSelect.value;
+  if (!appId) {
+    setStatus("Select an application or paste its UUID first.", "warn");
+    return;
+  }
+
+  setStatus("Fetching verified payload from Django...");
+  setLogs([]);
+
+  try {
+    const res = await fetch(`${baseUrl}/api/applications/${appId}/autofill/`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id) throw new Error("No active browser tab found.");
+
+    // Ensure content script is available even if user opened page before reloading extension
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content.js"],
+    });
+
+    const result = await chrome.tabs.sendMessage(tab.id, {
+      type: "KENDRA_AUTOFILL",
+      payload,
+    });
+
+    if (result && result.ok) {
+      setStatus(
+        "PAUSED: Complete CAPTCHA, Aadhaar OTP, and Payment manually.",
+        "warn"
+      );
+      setLogs(result.logs || []);
+    } else {
+      setStatus((result && result.error) || "Auto-fill did not complete.", "error");
+    }
+  } catch (err) {
+    setStatus(`Error: ${err.message}`, "error");
+  }
+}
+
+refreshBtn.addEventListener("click", loadApplications);
+fillBtn.addEventListener("click", autoFillActiveTab);
+
+chrome.storage.local.get(["baseUrl"], (data) => {
+  if (data.baseUrl) baseUrlInput.value = data.baseUrl;
+});

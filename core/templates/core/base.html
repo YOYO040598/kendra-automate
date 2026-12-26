@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Kendra Automate{% endblock %}</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #dfe4ec;
+      --text: #1b2432;
+      --muted: #5c6678;
+      --primary: #1a56db;
+      --primary-hover: #1444b0;
+      --success: #0e7a48;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    header a { color: #fff; text-decoration: none; font-weight: 700; font-size: 1.05rem; }
+    header .sub { color: #94a3b8; font-size: 0.85rem; font-weight: 400; margin-left: 8px; }
+    .container { max-width: 1180px; margin: 24px auto; padding: 0 20px 48px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .metric { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; }
+    .metric .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric .value { font-size: 1.65rem; font-weight: 700; margin-top: 4px; }
+    .btn {
+      display: inline-block; padding: 8px 14px; border-radius: 6px; border: 1px solid transparent;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .input, select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 0.92rem; background: #fff;
+    }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field { margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.78rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.03em; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 600; background: #e2e8f0; color: #334155;
+    }
+    .badge-review { background: #fef3c7; color: #92400e; }
+    .badge-approved { background: #dbeafe; color: #1e40af; }
+    .badge-ready { background: #d1fae5; color: #065f46; }
+    .badge-warn { background: #fee2e2; color: #991b1b; }
+    .alert {
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
+      border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; font-size: 0.9rem;
+    }
+    .alert-warn { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+    .alert-success { border-color: #a7f3d0; background: #ecfdf5; color: #065f46; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 0.83rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <a href="{% url 'dashboard' %}">Kendra Automate <span class="sub">Aaple Sarkar / SETU Ops</span></a>
+    </div>
+    <nav style="display:flex; gap:12px; align-items:center;">
+      <a href="{% url 'application_create' %}" class="btn btn-primary" style="font-size:0.85rem;">+ New Application</a>
+      <a href="{% url 'whatsapp_simulator' %}" style="font-size:0.85rem; font-weight:500; color:#86efac;">WhatsApp Sim</a>
+      <a href="{% url 'mock_portal' %}" style="font-size:0.85rem; font-weight:500; color:#fcd34d;">Mock Portal</a>
+      <a href="/admin/" style="font-size:0.85rem; font-weight:500; color:#cbd5e1;">Admin</a>
+    </nav>
+  </header>
+  <main class="container">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-success">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

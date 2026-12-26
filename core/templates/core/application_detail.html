@@ -1,0 +1,134 @@
+{% extends "core/base.html" %}
+{% block title %}Review — {{ application.service_type.name_en }}{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <div>
+      <a href="{% url 'dashboard' %}" class="muted">&larr; Back to Dashboard</a>
+      <h2 style="margin:4px 0 0;">
+        {{ application.service_type.name_en }}
+        <span class="muted" style="font-weight:400;">/ {{ application.service_type.name_mr }}</span>
+      </h2>
+      <div class="muted">
+        Citizen: <strong>{{ application.citizen.mobile_number }}</strong> ·
+        Status: <span class="badge">{{ application.get_status_display }}</span> ·
+        Required: <code>{{ application.service_type.required_docs_json|join:", " }}</code>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="{% url 'autofill_payload_api' application.pk %}" target="_blank" class="btn btn-outline">Auto-Fill JSON (Ext)</a>
+      <form method="post" action="{% url 'purge_raw_docs' application.pk %}" onsubmit="return confirm('Delete all raw identity documents now? Final certificate is kept.');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Purge Raw IDs</button>
+      </form>
+    </div>
+  </div>
+
+  {% if application.mismatch_warnings %}
+    <div class="alert alert-warn">
+      <strong>Cross-Document Mismatch Alerts:</strong>
+      <ul style="margin:6px 0 0; padding-left:18px;">
+        {% for w in application.mismatch_warnings %}
+          <li>{{ w }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="grid-2">
+    <div>
+      <div class="card">
+        <h3 style="margin-top:0;">1. Upload &amp; Auto-Resize Document</h3>
+        <form method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          <div class="field">
+            <label for="{{ upload_form.doc_type.id_for_label }}">Document Type</label>
+            {{ upload_form.doc_type }}
+          </div>
+          <div class="field">
+            <label for="{{ upload_form.file.id_for_label }}">Photo / PDF File</label>
+            {{ upload_form.file }}
+          </div>
+          <button type="submit" name="upload_doc" value="1" class="btn btn-primary">
+            Resize &amp; Run AI Pre-Check
+          </button>
+          <span class="muted" style="margin-left:8px;">
+            {% if gemini_live %}Gemini Live{% else %}Mock OCR Demo{% endif %}
+          </span>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Processed Documents</h3>
+        {% for doc in documents %}
+          <div style="border-top:1px solid var(--border); padding:10px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>{{ doc.get_doc_type_display }}</strong>
+              {% if doc.raw_deleted_at %}
+                <span class="badge badge-warn">Purged {{ doc.raw_deleted_at|date:"d M" }}</span>
+              {% else %}
+                <a href="{% url 'download_document' doc.id %}" class="btn btn-outline" style="padding:3px 8px; font-size:0.78rem;">Download</a>
+              {% endif %}
+            </div>
+            <div class="muted" style="font-size:0.8rem;">
+              <code>{{ doc.sanitized_filename }}</code> ·
+              {{ doc.raw_size_kb }} KB → <strong>{{ doc.processed_size_kb }} KB</strong> ·
+              {{ doc.portal_preset_used }}
+            </div>
+            {% if doc.is_blurry_or_incomplete %}
+              <div class="alert alert-warn" style="margin:6px 0 0; padding:6px 10px;">
+                Marathi re-upload prompt: {{ doc.quality_feedback_mr }}
+              </div>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="muted">No documents uploaded yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">2. Operator Review &amp; Approve</h3>
+      {% if application.field_confidence %}
+        <div class="muted" style="margin-bottom:10px;">
+          AI Confidence:
+          {% for k, v in application.field_confidence.items %}
+            <span class="badge {% if v < 0.88 %}badge-review{% else %}badge-ready{% endif %}">{{ k }}: {{ v }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% for field in review_form %}
+          <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div style="color:var(--danger); font-size:0.8rem;">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+          <button type="submit" name="save_review" value="1" class="btn btn-outline">Save Changes</button>
+          <button type="submit" name="approve_app" value="1" class="btn btn-success">Approve (Ready to Auto-Fill)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Audit Log</h3>
+    <table>
+      <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for log in audit_logs %}
+          <tr>
+            <td class="muted">{{ log.created_at|date:"d M Y H:i" }}</td>
+            <td>{{ log.actor }}</td>
+            <td><code>{{ log.action }}</code></td>
+            <td class="muted">{{ log.details }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4" class="muted">No events logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

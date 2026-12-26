@@ -1,0 +1,89 @@
+{% extends "core/base.html" %}
+{% block title %}Dashboard — Kendra Automate{% endblock %}
+{% block content %}
+  {% if not gemini_live %}
+    <div class="alert alert-warn">
+      <strong>OCR Mode: Local Mock Demo.</strong> Set <code>GEMINI_API_KEY</code> in <code>.env</code> to enable live Gemini Flash extraction &amp; Marathi clarity checks.
+    </div>
+  {% endif %}
+
+  <div class="grid-4">
+    <div class="metric"><div class="label">Total Applications</div><div class="value">{{ metrics.total }}</div></div>
+    <div class="metric"><div class="label">Needs Review</div><div class="value">{{ metrics.review }}</div></div>
+    <div class="metric"><div class="label">Approved (Auto-Fill)</div><div class="value">{{ metrics.approved }}</div></div>
+    <div class="metric"><div class="label">Ready / Delivered</div><div class="value">{{ metrics.ready }}</div></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2 style="margin:0; font-size:1.15rem;">Applications</h2>
+      <form method="get" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search Name, Mobile, or Portal ID" style="width:240px;" />
+        <select name="status" style="width:200px;">
+          <option value="">All Statuses</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-outline">Filter</button>
+      </form>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Applicant</th>
+          <th>Service</th>
+          <th>Mobile</th>
+          <th>Status</th>
+          <th>Portal ID</th>
+          <th>Created</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for app in applications %}
+          <tr>
+            <td>
+              <strong>{{ app.applicant_name_en|default:"Pending OCR" }}</strong>
+              {% if app.applicant_name_mr %}<div class="muted">{{ app.applicant_name_mr }}</div>{% endif %}
+            </td>
+            <td>
+              {{ app.service_type.name_en }}
+              <div class="muted">{{ app.service_type.name_mr }}</div>
+            </td>
+            <td>{{ app.citizen.mobile_number }}</td>
+            <td>
+              {% if app.status == "ready_for_review" %}
+                <span class="badge badge-review">{{ app.get_status_display }}</span>
+              {% elif app.status == "approved" %}
+                <span class="badge badge-approved">{{ app.get_status_display }}</span>
+              {% elif app.status == "ready" or app.status == "delivered" %}
+                <span class="badge badge-ready">{{ app.get_status_display }}</span>
+              {% elif app.status == "docs_pending" %}
+                <span class="badge badge-warn">{{ app.get_status_display }}</span>
+              {% else %}
+                <span class="badge">{{ app.get_status_display }}</span>
+              {% endif %}
+              {% if app.is_sla_overdue %}
+                <span class="badge badge-warn">SLA Overdue</span>
+              {% endif %}
+              {% if app.mismatch_warnings %}
+                <span class="badge badge-warn">{{ app.mismatch_warnings|length }} Mismatch</span>
+              {% endif %}
+            </td>
+            <td><code>{{ app.portal_application_id|default:"—" }}</code></td>
+            <td class="muted">{{ app.created_at|date:"d M Y" }}</td>
+            <td><a href="{% url 'application_detail' app.pk %}" class="btn btn-outline" style="padding:5px 10px; font-size:0.82rem;">Open</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="muted" style="text-align:center; padding:28px;">
+              No applications yet. Click <strong>+ New Application</strong> to test document upload, resizing &amp; OCR.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

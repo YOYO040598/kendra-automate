@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.git/
+.gitignore
+.env
+db.sqlite3
+private_media/
+staticfiles/
+chrome_extension/
+.DS_Store

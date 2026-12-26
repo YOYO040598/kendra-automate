@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Kendra Automate Auto-Filler",
+  "version": "0.1.0",
+  "description": "Human-in-the-loop auto-filler for Aaple Sarkar / MahaOnline & local mock portal. Always pauses before CAPTCHA, Aadhaar OTP, and Payment.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Kendra Automate"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:8000/mock-portal/*",
+        "http://localhost:8000/mock-portal/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

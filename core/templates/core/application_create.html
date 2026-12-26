@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% block title %}New Application — Kendra Automate{% endblock %}
+{% block content %}
+  <div class="card" style="max-width:560px; margin:0 auto;">
+    <h2 style="margin-top:0;">Create Application (Intake)</h2>
+    <p class="muted">Starts a citizen application scoped to a Kendra and records DPDP Act Marathi consent.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="field">
+        <label for="{{ form.kendra.id_for_label }}">Kendra</label>
+        {{ form.kendra }}
+      </div>
+      <div class="field">
+        <label for="{{ form.service_type.id_for_label }}">Service (दाखला)</label>
+        {{ form.service_type }}
+      </div>
+      <div class="field">
+        <label for="{{ form.mobile_number.id_for_label }}">Citizen WhatsApp Mobile</label>
+        {{ form.mobile_number }}
+      </div>
+      <div class="field" style="display:flex; gap:8px; align-items:flex-start;">
+        {{ form.consent_confirmed }}
+        <label for="{{ form.consent_confirmed.id_for_label }}" style="font-weight:400; color:var(--text);">
+          {{ form.consent_confirmed.label }}<br />
+          <span class="muted">("आपली कागदपत्रे केवळ अर्ज प्रक्रियेसाठी वापरली जातील आणि १५ दिवसांत हटवली जातील.")</span>
+        </label>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="submit" class="btn btn-primary">Create &amp; Upload Documents</button>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline">Cancel</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

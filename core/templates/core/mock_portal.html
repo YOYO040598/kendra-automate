@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mock Aaple Sarkar Portal (Local Test Harness)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+      background: #eef2f7;
+      color: #1e293b;
+    }
+    .gov-bar {
+      background: #0b3c70;
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 4px solid #f59e0b;
+    }
+    .gov-bar h1 { margin: 0; font-size: 1.15rem; }
+    .gov-bar span { font-size: 0.82rem; color: #dbeafe; }
+    .wrap { max-width: 920px; margin: 24px auto; padding: 0 18px 48px; }
+    .notice {
+      background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.88rem;
+    }
+    .panel {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
+      padding: 20px; margin-bottom: 16px;
+    }
+    .panel h2 {
+      margin: 0 0 14px; font-size: 1rem; color: #0b3c70;
+      border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #94a3b8;
+      border-radius: 4px; font-size: 0.92rem; background: #fff;
+    }
+    input:focus, select:focus, textarea:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
+    .file-status { font-size: 0.78rem; color: #0e7a48; margin-top: 4px; min-height: 16px; }
+    .captcha-box {
+      border: 2px dashed #d97706;
+      background: #fff7ed;
+      padding: 16px;
+      border-radius: 8px;
+    }
+    .captcha-code {
+      display: inline-block;
+      font-family: "Courier New", monospace;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: 6px;
+      background: #e2e8f0;
+      padding: 6px 14px;
+      border-radius: 4px;
+      user-select: none;
+      text-decoration: line-through;
+    }
+    .btn {
+      padding: 10px 18px; border: none; border-radius: 6px;
+      font-weight: 600; font-size: 0.95rem; cursor: pointer;
+    }
+    .btn-primary { background: #0b3c70; color: #fff; }
+    .btn-muted { background: #e2e8f0; color: #334155; }
+    #pause-banner {
+      display: none;
+      background: #fef3c7;
+      border: 2px solid #d97706;
+      color: #78350f;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-weight: 600;
+    }
+    #submit-result {
+      display: none;
+      background: #ecfdf5;
+      border: 1px solid #10b981;
+      color: #065f46;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-top: 14px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="gov-bar">
+    <div>
+      <h1>MOCK Aaple Sarkar / MahaOnline Portal</h1>
+      <span>Local Test Form — Safe sandbox for Chrome Extension Auto-Fill demos</span>
+    </div>
+    <a href="{% url 'dashboard' %}" style="color:#fff; font-size:0.85rem; text-decoration:none;">&larr; Back to Dashboard</a>
+  </div>
+
+  <main class="wrap">
+    <div class="notice">
+      <strong>Test Environment:</strong> This page simulates an Aaple Sarkar form with asynchronous cascading dropdowns (<code>District &rarr; Taluka &rarr; Village</code>), file uploads, and a manual CAPTCHA/OTP/Payment gate. No real government server is contacted.
+    </div>
+
+    <div id="pause-banner" role="alert">
+      &#9208;&#65039; Auto-fill completed! Please verify details, solve the CAPTCHA, enter Aadhaar OTP, and complete payment manually.
+    </div>
+
+    <form id="mockAapleSarkarForm">
+      <section class="panel">
+        <h2>1. Applicant Details (अर्जदाराचा तपशील)</h2>
+        <div class="grid-2">
+          <div>
+            <label for="txtApplicantNameEn">Full Name (English)</label>
+            <input id="txtApplicantNameEn" name="applicant_name_en" type="text" placeholder="e.g. Yogesh Ramesh Patil" />
+          </div>
+          <div>
+            <label for="txtApplicantNameMr">Full Name (Marathi / देवनागरी)</label>
+            <input id="txtApplicantNameMr" name="applicant_name_mr" type="text" placeholder="उदा. योगेश रमेश पाटील" />
+          </div>
+          <div>
+            <label for="txtDOB">Date of Birth</label>
+            <input id="txtDOB" name="date_of_birth" type="date" />
+          </div>
+          <div>
+            <label for="ddlGender">Gender</label>
+            <select id="ddlGender" name="gender">
+              <option value="">-- Select Gender --</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="txtMobile">Mobile Number</label>
+            <input id="txtMobile" name="mobile_number" type="tel" placeholder="+91 98XXXXXXXX" />
+          </div>
+          <div>
+            <label for="txtAnnualIncome">Annual Income (₹)</label>
+            <input id="txtAnnualIncome" name="annual_income" type="text" placeholder="e.g. 95000" />
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>2. Address &amp; Cascading Location (पत्ता)</h2>
+        <div class="grid-2">
+          <div>
+            <label for="ddlDistrict">District (जिल्हा)</label>
+            <select id="ddlDistrict" name="district">
+              <option value="">-- Select District --</option>
+              <option value="Nashik">Nashik</option>
+              <option value="Pune">Pune</option>
+              <option value="Nagpur">Nagpur</option>
+              <option value="Chhatrapati Sambhajinagar">Chhatrapati Sambhajinagar</option>
+            </select>
+          </div>
+          <div>
+            <label for="ddlTaluka">Taluka (तालुका — loads asynchronously)</label>
+            <select id="ddlTaluka" name="taluka" disabled>
+              <option value="">-- Select District First --</option>
+            </select>
+          </div>
+          <div>
+            <label for="ddlVillage">Village / City (गाव / शहर — loads asynchronously)</label>
+            <select id="ddlVillage" name="village" disabled>
+              <option value="">-- Select Taluka First --</option>
+            </select>
+          </div>
+          <div>
+            <label for="txtPincode">Pincode</label>
+            <input id="txtPincode" name="pincode" type="text" maxlength="6" placeholder="422209" />
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <label for="txtAddress">Full Address</label>
+          <textarea id="txtAddress" name="address" rows="2" placeholder="At Post, Taluka, District"></textarea>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>3. Portal-Compliant Document Uploads</h2>
+        <div class="grid-2">
+          <div>
+            <label for="filePhoto">Applicant Photo (JPEG, 160x212, 5–20 KB)</label>
+            <input id="filePhoto" type="file" accept="image/jpeg,image/jpg" />
+            <div class="file-status" data-status-for="filePhoto"></div>
+          </div>
+          <div>
+            <label for="fileSignature">Signature (JPEG, 256x64, 5–20 KB)</label>
+            <input id="fileSignature" type="file" accept="image/jpeg,image/jpg" />
+            <div class="file-status" data-status-for="fileSignature"></div>
+          </div>
+          <div>
+            <label for="fileAadhaar">Aadhaar Card (PDF &lt; 256 KB)</label>
+            <input id="fileAadhaar" type="file" accept="application/pdf" />
+            <div class="file-status" data-status-for="fileAadhaar"></div>
+          </div>
+          <div>
+            <label for="fileRationCard">Ration Card (PDF &lt; 256 KB)</label>
+            <input id="fileRationCard" type="file" accept="application/pdf" />
+            <div class="file-status" data-status-for="fileRationCard"></div>
+          </div>
+          <div>
+            <label for="fileIncomeProof">Income Proof / Talathi Report (PDF &lt; 256 KB)</label>
+            <input id="fileIncomeProof" type="file" accept="application/pdf" />
+            <div class="file-status" data-status-for="fileIncomeProof"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel captcha-box" id="manual-gate">
+        <h2>4. Manual Verification Gate (Human-in-the-Loop)</h2>
+        <p style="margin:0 0 12px; font-size:0.88rem; color:#92400e;">
+          The Chrome Extension intentionally <strong>stops here</strong>. The operator must always complete CAPTCHA, Aadhaar OTP/Biometrics, and Payment manually.
+        </p>
+        <div class="grid-2">
+          <div>
+            <label for="txtCaptcha">Fake CAPTCHA: <span class="captcha-code">M4H7K</span></label>
+            <input id="txtCaptcha" type="text" placeholder="Enter CAPTCHA manually" />
+          </div>
+          <div>
+            <label for="txtOtp">Aadhaar OTP (Simulated)</label>
+            <input id="txtOtp" type="text" placeholder="Enter 6-digit OTP manually" />
+          </div>
+        </div>
+        <div style="margin-top:16px; display:flex; gap:10px; align-items:center;">
+          <button type="submit" class="btn btn-primary">Submit Mock Application</button>
+          <button type="reset" class="btn btn-muted">Reset Form</button>
+        </div>
+        <div id="submit-result"></div>
+      </section>
+    </form>
+  </main>
+
+  <script>
+    const LOCATION_DATA = {
+      "Nashik": {
+        "Niphad": ["Pimpalgaon Baswant", "Ozar", "Lasalgaon"],
+        "Sinnar": ["Sinnar", "Ghoti", "Musalgaon"],
+        "Nashik": ["Nashik City", "Deolali", "Satpur"]
+      },
+      "Pune": {
+        "Haveli": ["Wagholi", "Hadapsar", "Kharadi"],
+        "Baramati": ["Baramati", "Malegaon", "Supe"]
+      },
+      "Nagpur": {
+        "Kamptee": ["Kamptee", "Kanhan", "Koradi"],
+        "Nagpur Urban": ["Nagpur", "Sitabuldi", "Dharampeth"]
+      },
+      "Chhatrapati Sambhajinagar": {
+        "Paithan": ["Paithan", "Bidkin", "Pachod"],
+        "Aurangabad": ["Waluj", "Chikalthana", "Cidco"]
+      }
+    };
+
+    const ddlDistrict = document.getElementById("ddlDistrict");
+    const ddlTaluka = document.getElementById("ddlTaluka");
+    const ddlVillage = document.getElementById("ddlVillage");
+
+    // Simulate async ASP.NET / MahaOnline cascading dropdown load (250ms)
+    ddlDistrict.addEventListener("change", () => {
+      const dist = ddlDistrict.value;
+      ddlTaluka.innerHTML = '<option value="">Loading...</option>';
+      ddlTaluka.disabled = true;
+      ddlVillage.innerHTML = '<option value="">-- Select Taluka First --</option>';
+      ddlVillage.disabled = true;
+
+      setTimeout(() => {
+        const talukas = Object.keys(LOCATION_DATA[dist] || {});
+        ddlTaluka.innerHTML = '<option value="">-- Select Taluka --</option>';
+        for (const t of talukas) {
+          const opt = document.createElement("option");
+          opt.value = t;
+          opt.textContent = t;
+          ddlTaluka.appendChild(opt);
+        }
+        ddlTaluka.disabled = talukas.length === 0;
+      }, 250);
+    });
+
+    ddlTaluka.addEventListener("change", () => {
+      const dist = ddlDistrict.value;
+      const tal = ddlTaluka.value;
+      ddlVillage.innerHTML = '<option value="">Loading...</option>';
+      ddlVillage.disabled = true;
+
+      setTimeout(() => {
+        const villages = (LOCATION_DATA[dist] && LOCATION_DATA[dist][tal]) || [];
+        ddlVillage.innerHTML = '<option value="">-- Select Village --</option>';
+        for (const v of villages) {
+          const opt = document.createElement("option");
+          opt.value = v;
+          opt.textContent = v;
+          ddlVillage.appendChild(opt);
+        }
+        ddlVillage.disabled = villages.length === 0;
+      }, 250);
+    });
+
+    // Show attached file name & size in KB (helps verify Chrome Ext DataTransfer)
+    document.querySelectorAll('input[type="file"]').forEach((input) => {
+      input.addEventListener("change", () => {
+        const target = document.querySelector(`[data-status-for="${input.id}"]`);
+        if (!target) return;
+        if (input.files && input.files.length > 0) {
+          const f = input.files[0];
+          target.textContent = `Attached: ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+        } else {
+          target.textContent = "";
+        }
+      });
+    });
+
+    document.getElementById("mockAapleSarkarForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const result = document.getElementById("submit-result");
+      const mockId = "MH-" + Math.floor(10000000 + Math.random() * 90000000);
+      result.style.display = "block";
+      result.textContent = `Mock Application Submitted! Copy this Portal Application ID into your Django dashboard: ${mockId}`;
+    });
+  </script>
+</body>
+</html>

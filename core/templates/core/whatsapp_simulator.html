@@ -1,0 +1,73 @@
+{% extends "core/base.html" %}
+{% block title %}WhatsApp Simulator — Kendra Automate{% endblock %}
+{% block content %}
+  <div class="grid-2" style="align-items:start;">
+    <div class="card">
+      <div class="toolbar" style="margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0; font-size:1.1rem;">WhatsApp Marathi Simulator</h2>
+          <div class="muted">
+            {% if cloud_api_live %}
+              <span class="badge badge-ready">Live Meta Cloud API</span>
+            {% else %}
+              <span class="badge badge-review">Local Mock Mode (₹0)</span>
+            {% endif %}
+            · Webhook: <code>/webhooks/whatsapp/</code>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:#e5ddd5; border-radius:10px; padding:14px; min-height:360px; max-height:460px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
+        {% for msg in chat_messages %}
+          {% if msg.direction == "inbound" %}
+            <div style="align-self:flex-end; background:#dcf8c6; color:#111; padding:8px 12px; border-radius:10px 10px 2px 10px; max-width:85%; box-shadow:0 1px 1px rgba(0,0,0,0.08); white-space:pre-wrap; font-size:0.88rem;">
+              {{ msg.body }}
+              <div style="font-size:0.68rem; color:#64748b; text-align:right; margin-top:3px;">{{ msg.created_at|date:"H:i" }}</div>
+            </div>
+          {% else %}
+            <div style="align-self:flex-start; background:#fff; color:#111; padding:8px 12px; border-radius:10px 10px 10px 2px; max-width:85%; box-shadow:0 1px 1px rgba(0,0,0,0.08); white-space:pre-wrap; font-size:0.88rem;">
+              {{ msg.body }}
+              <div style="font-size:0.68rem; color:#64748b; margin-top:3px;">{{ msg.created_at|date:"H:i" }} · {{ msg.delivery_mode }}</div>
+            </div>
+          {% endif %}
+        {% empty %}
+          <div class="muted" style="text-align:center; margin:auto; background:rgba(255,255,255,0.8); padding:10px 14px; border-radius:8px;">
+            Send <strong>नमस्कार</strong> below to test the Marathi menu, then reply <strong>1</strong> to start an Income Certificate intake, or <strong>माझे दाखले</strong> to check status.
+          </div>
+        {% endfor %}
+      </div>
+
+      <form method="post" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+        {% csrf_token %}
+        <input type="text" name="phone_number" value="{{ active_phone }}" placeholder="+919876543210" style="width:155px;" />
+        <input type="text" name="message_text" placeholder="Type नमस्कार, 1, 2, 3, or माझे दाखले..." style="flex:1; min-width:180px;" autofocus />
+        <button type="submit" class="btn btn-success">Send</button>
+      </form>
+
+      <div style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap;">
+        {% for preset in quick_replies %}
+          <form method="post" style="margin:0;">
+            {% csrf_token %}
+            <input type="hidden" name="phone_number" value="{{ active_phone }}" />
+            <input type="hidden" name="message_text" value="{{ preset }}" />
+            <button type="submit" class="btn btn-outline" style="padding:4px 10px; font-size:0.78rem;">{{ preset }}</button>
+          </form>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">How Meta Cloud API Connects</h3>
+      <ol class="muted" style="padding-left:18px; line-height:1.7;">
+        <li>Set <code>WHATSAPP_VERIFY_TOKEN</code>, <code>WHATSAPP_APP_SECRET</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, and <code>WHATSAPP_ACCESS_TOKEN</code> in <code>.env</code>.</li>
+        <li>Point Meta App Webhook URL to <code>https://&lt;your-domain&gt;/webhooks/whatsapp/</code>.</li>
+        <li><strong>GET</strong> requests verify <code>hub.verify_token</code> and echo <code>hub.challenge</code>.</li>
+        <li><strong>POST</strong> requests verify HMAC-SHA256 <code>X-Hub-Signature-256</code> and deduplicate by <code>wa_message_id</code>.</li>
+        <li>Logging a Portal Application ID or uploading a Final Certificate on the dashboard automatically sends a Marathi alert right back to the citizen's number (visible here in mock mode!).</li>
+      </ol>
+      <div class="alert alert-warn" style="margin-top:12px;">
+        <strong>Cost Tip (India, late 2026):</strong> Replies inside the 24-hour customer window count against your 1,000 free monthly service replies per number (₹0.115 each after, before 18% GST). Use normal service replies inside 24h instead of utility templates.
+      </div>
+    </div>
+  </div>
+{% endblock %}

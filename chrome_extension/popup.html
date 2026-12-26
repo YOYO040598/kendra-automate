@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Kendra Automate</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>Kendra Automate</h1>
+    <span>Human-in-the-Loop Auto-Fill</span>
+  </header>
+
+  <main>
+    <div class="field">
+      <label for="baseUrl">Django Backend URL</label>
+      <input id="baseUrl" type="url" value="http://127.0.0.1:8000" />
+    </div>
+
+    <button id="refreshBtn" class="btn btn-outline" type="button">
+      Load Approved Applications
+    </button>
+
+    <div class="field">
+      <label for="appSelect">Select Application</label>
+      <select id="appSelect">
+        <option value="">-- Click "Load Approved Applications" --</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="manualId">Or Paste Application UUID</label>
+      <input id="manualId" type="text" placeholder="e.g. 550e8400-e29b-41d4-..." />
+    </div>
+
+    <button id="fillBtn" class="btn btn-primary" type="button">
+      Auto-Fill Portal Form
+    </button>
+
+    <div id="statusBox" class="status" hidden></div>
+    <ul id="logList" class="logs"></ul>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
