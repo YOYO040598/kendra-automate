@@ -131,6 +131,7 @@ def dashboard(request):
     )
 
 
+@operator_required
 def application_create(request):
     if request.method == "POST":
         form = NewApplicationForm(request.POST)
@@ -169,6 +170,7 @@ def application_create(request):
     return render(request, "core/application_create.html", {"form": form})
 
 
+@operator_required
 def application_detail(request, pk):
     application = get_object_or_404(
         Application.objects.select_related("kendra", "citizen", "service_type"),
@@ -319,6 +321,7 @@ def mock_portal(request):
     return render(request, "core/mock_portal.html")
 
 
+@operator_required
 def applications_list_api(request):
     """Lightweight JSON list of approved/review-ready applications for the Chrome Extension."""
     apps = (
@@ -344,6 +347,7 @@ def applications_list_api(request):
     return _with_extension_cors(JsonResponse({"applications": data}), request)
 
 
+@operator_required
 def download_processed_document(request, doc_id):
     """Serve processed file from private_media safely (no public media URL)."""
     doc = get_object_or_404(Document, pk=doc_id)
@@ -364,6 +368,7 @@ def download_processed_document(request, doc_id):
     return _with_extension_cors(response, request)
 
 
+@operator_required
 def autofill_payload_api(request, pk):
     """
     JSON payload consumed by the Week 3 Chrome Extension (Manifest V3).
@@ -497,6 +502,7 @@ def whatsapp_webhook(request):
     return HttpResponse("Method not allowed", status=405)
 
 
+@operator_required
 def whatsapp_simulator(request):
     """Local browser simulator to test Marathi WhatsApp intake & lookup at ₹0."""
     active_phone = normalize_phone(
