@@ -86,6 +86,10 @@ def operator_required(view):
     def wrapped(request, *args, **kwargs):
         if settings.DEBUG or request.user.is_authenticated:
             return view(request, *args, **kwargs)
+        if request.path.startswith("/api/") or request.path.startswith("/documents/"):
+            return _with_extension_cors(
+                JsonResponse({"error": "Authentication required"}, status=401), request
+            )
         return redirect_to_login(request.get_full_path(), "/admin/login/")
     return wrapped
 
