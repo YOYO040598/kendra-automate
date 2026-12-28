@@ -112,7 +112,7 @@ class WorkflowIntegrationTests(TestCase):
         with override_settings(DEBUG=False):
             dashboard = self.client.get(reverse("dashboard"))
             self.assertEqual(dashboard.status_code, 302)
-            self.assertIn("/admin/login/", dashboard["Location"])
+            self.assertIn("/operator-login/", dashboard["Location"])
 
             api = self.client.get(reverse("applications_list_api"))
             self.assertEqual(api.status_code, 401)
