@@ -46,6 +46,7 @@ services:
     env_file:
       - .env
     environment:
+      DJANGO_DEBUG: "False"
       POSTGRES_DB: ${POSTGRES_DB:-kendra}
       POSTGRES_USER: ${POSTGRES_USER:-kendra}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -55,6 +56,8 @@ services:
       - private_media:/app/private_media
     depends_on:
       db:
+        condition: service_healthy
+      web:
         condition: service_healthy
     command: ["sh", "-c", "while true; do python manage.py purge_expired_docs; sleep 86400; done"]
 
