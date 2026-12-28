@@ -5,7 +5,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -87,6 +87,21 @@ class WorkflowIntegrationTests(TestCase):
         call_command("seed_demo")
         self.kendra = Kendra.objects.first()
         self.service = ServiceType.objects.get(slug="income-certificate")
+
+    def test_operator_data_requires_login_in_production(self):
+        with override_settings(DEBUG=False):
+            dashboard = self.client.get(reverse("dashboard"))
+            self.assertEqual(dashboard.status_code, 302)
+            self.assertIn("/admin/login/", dashboard["Location"])
+
+            api = self.client.get(reverse("applications_list_api"))
+            self.assertEqual(api.status_code, 302)
+
+            from django.contrib.auth import get_user_model
+            user = get_user_model().objects.create_user(username="operator-test", password="test-password-123")
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+            self.assertEqual(self.client.get(reverse("applications_list_api")).status_code, 200)
 
     def test_full_intake_upload_review_autofill_api(self):
         # 1. Create application via intake form
