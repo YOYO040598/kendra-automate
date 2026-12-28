@@ -13,6 +13,7 @@ from PIL import Image
 from .models import Application, Citizen, Document, Kendra, KendraMembership, ServiceType
 from .services.document_processor import process_document_for_portal, sanitize_filename
 from .services.mismatch_detector import detect_mismatches, mask_aadhaar
+from .services.whatsapp_service import handle_incoming_message, _build_my_certificates_message
 
 
 def _make_sample_image_bytes(width=800, height=1000, color=(40, 90, 140)) -> bytes:
@@ -247,6 +248,39 @@ class WorkflowIntegrationTests(TestCase):
 class WhatsAppWebhookTests(TestCase):
     def setUp(self):
         call_command("seed_demo")
+
+    def test_whatsapp_intake_waits_for_explicit_privacy_consent(self):
+        phone = "+919876543210"
+        handled, _ = handle_incoming_message("wa-consent-choice", phone, "1")
+        self.assertTrue(handled)
+        citizen = Citizen.objects.get(kendra=self.kendra, mobile_number=phone)
+        self.assertIsNone(citizen.consent_given_at)
+        self.assertIsNotNone(citizen.pending_service_type_id)
+        self.assertFalse(Application.objects.filter(citizen=citizen).exists())
+
+        handled, _ = handle_incoming_message("wa-consent-accept", phone, "हो")
+        self.assertTrue(handled)
+        citizen.refresh_from_db()
+        self.assertIsNotNone(citizen.consent_given_at)
+        self.assertIsNone(citizen.pending_service_type_id)
+        self.assertTrue(Application.objects.filter(citizen=citizen).exists())
+
+    def test_whatsapp_certificate_lookup_is_kendra_scoped(self):
+        other = Kendra.objects.create(name="Second Kendra", code="second-kendra")
+        other_service = ServiceType.objects.create(
+            slug="other-private-service",
+            name_en="Second Secret Service",
+            name_mr="दुसरी सेवा",
+        )
+        phone = "+919876543219"
+        first_citizen = Citizen.objects.create(kendra=self.kendra, mobile_number=phone)
+        other_citizen = Citizen.objects.create(kendra=other, mobile_number=phone)
+        Application.objects.create(kendra=self.kendra, citizen=first_citizen, service_type=self.service)
+        Application.objects.create(kendra=other, citizen=other_citizen, service_type=other_service)
+
+        message = _build_my_certificates_message(phone, self.kendra)
+        self.assertIn(self.service.name_en, message)
+        self.assertNotIn(other_service.name_en, message)
 
     def _build_meta_payload(self, wa_id: str, from_num: str, text: str) -> bytes:
         import json
