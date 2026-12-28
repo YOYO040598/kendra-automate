@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .forms import ApplicationReviewForm, DocumentUploadForm, NewApplicationForm
-from .models import Application, AuditLog, Citizen, Document, WhatsAppMessage
+from .models import Application, AuditLog, Citizen, Document, Kendra, KendraMembership, WhatsAppMessage
 from .services.document_processor import process_document_for_portal
 from .services.mismatch_detector import detect_mismatches
 from .services.ocr_service import extract_document_data
@@ -90,16 +90,30 @@ def operator_required(view):
             return _with_extension_cors(
                 JsonResponse({"error": "Authentication required"}, status=401), request
             )
-        return redirect_to_login(request.get_full_path(), "/admin/login/")
+        return redirect_to_login(request.get_full_path(), "/operator-login/")
     return wrapped
 
 
 @operator_required
+
+def _visible_kendra_ids(user):
+    if user.is_superuser:
+        return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
+    if user.is_authenticated:
+        return KendraMembership.objects.filter(
+            user=user, kendra__is_active=True
+        ).values_list("kendra_id", flat=True)
+    if settings.DEBUG:
+        return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
+    return Kendra.objects.none().values_list("pk", flat=True)
+
+
 def dashboard(request):
     query = (request.GET.get("q") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
 
-    apps = Application.objects.select_related("kendra", "citizen", "service_type")
+    visible_kendra_ids = _visible_kendra_ids(request.user)
+    apps = Application.objects.select_related("kendra", "citizen", "service_type").filter(kendra_id__in=visible_kendra_ids)
     if query:
         apps = apps.filter(
             Q(applicant_name_en__icontains=query)
@@ -110,7 +124,7 @@ def dashboard(request):
     if status_filter:
         apps = apps.filter(status=status_filter)
 
-    all_apps = Application.objects.all()
+    all_apps = Application.objects.filter(kendra_id__in=visible_kendra_ids)
     metrics = {
         "total": all_apps.count(),
         "review": all_apps.filter(status=Application.Status.READY_FOR_REVIEW).count(),
@@ -138,7 +152,7 @@ def dashboard(request):
 @operator_required
 def application_create(request):
     if request.method == "POST":
-        form = NewApplicationForm(request.POST)
+        form = NewApplicationForm(request.POST, user=request.user)
         if form.is_valid():
             kendra = form.cleaned_data["kendra"]
             service_type = form.cleaned_data["service_type"]
@@ -169,7 +183,7 @@ def application_create(request):
             messages.success(request, "Application created. Upload citizen documents below.")
             return redirect("application_detail", pk=application.pk)
     else:
-        form = NewApplicationForm()
+        form = NewApplicationForm(user=request.user)
 
     return render(request, "core/application_create.html", {"form": form})
 
@@ -177,7 +191,9 @@ def application_create(request):
 @operator_required
 def application_detail(request, pk):
     application = get_object_or_404(
-        Application.objects.select_related("kendra", "citizen", "service_type"),
+        Application.objects.select_related("kendra", "citizen", "service_type").filter(
+            kendra_id__in=_visible_kendra_ids(request.user)
+        ),
         pk=pk,
     )
     upload_form = DocumentUploadForm()
@@ -331,6 +347,7 @@ def applications_list_api(request):
     apps = (
         Application.objects.select_related("service_type", "citizen")
         .filter(
+            kendra_id__in=_visible_kendra_ids(request.user),
             status__in=(
                 Application.Status.APPROVED,
                 Application.Status.READY_FOR_REVIEW,
@@ -354,7 +371,11 @@ def applications_list_api(request):
 @operator_required
 def download_processed_document(request, doc_id):
     """Serve processed file from private_media safely (no public media URL)."""
-    doc = get_object_or_404(Document, pk=doc_id)
+    doc = get_object_or_404(
+        Document.objects.select_related("application").filter(
+            application__kendra_id__in=_visible_kendra_ids(request.user)
+        ), pk=doc_id
+    )
     if not doc.processed_file_path:
         raise Http404("Document file has been purged per privacy policy.")
 
@@ -379,7 +400,9 @@ def autofill_payload_api(request, pk):
     Includes verified form fields, portal selector mapping, and document download URLs.
     """
     application = get_object_or_404(
-        Application.objects.select_related("service_type", "citizen"),
+        Application.objects.select_related("service_type", "citizen").filter(
+            kendra_id__in=_visible_kendra_ids(request.user)
+        ),
         pk=pk,
     )
     payload = {
@@ -430,7 +453,9 @@ def autofill_payload_api(request, pk):
 @operator_required
 def delete_application_raw_docs(request, pk):
     """Manual privacy purge trigger for a single application (keeps final cert)."""
-    application = get_object_or_404(Application, pk=pk)
+    application = get_object_or_404(
+        Application.objects.filter(kendra_id__in=_visible_kendra_ids(request.user)), pk=pk
+    )
     media_root = Path(settings.PRIVATE_MEDIA_ROOT)
     now = timezone.now()
     count = 0
@@ -509,6 +534,8 @@ def whatsapp_webhook(request):
 @operator_required
 def whatsapp_simulator(request):
     """Local browser simulator to test Marathi WhatsApp intake & lookup at ₹0."""
+    if not settings.DEBUG and not request.user.is_superuser:
+        raise Http404("The WhatsApp simulator is available only in local development.")
     active_phone = normalize_phone(
         request.POST.get("phone_number")
         or request.GET.get("phone")
