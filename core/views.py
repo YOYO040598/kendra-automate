@@ -96,7 +96,7 @@ def operator_required(view):
 
 def _visible_kendra_ids(user):
     if user.is_superuser:
-        return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
+        return Kendra.objects.all().values_list("pk", flat=True)
     if user.is_authenticated:
         return KendraMembership.objects.filter(
             user=user
