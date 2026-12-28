@@ -22,6 +22,13 @@ class Kendra(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("whatsapp_number",),
+                condition=~models.Q(whatsapp_number=""),
+                name="unique_kendra_whatsapp_number",
+            )
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
