@@ -553,7 +553,8 @@ def whatsapp_simulator(request):
         text = (request.POST.get("message_text") or "").strip()
         if text:
             handle_incoming_message(
-                f"sim_{uuid.uuid4().hex[:14]}", active_phone, text, message_type="text"
+                f"sim_{uuid.uuid4().hex[:14]}", active_phone, text, message_type="text",
+                kendra=Kendra.objects.filter(is_active=True).first(),
             )
             return redirect(f"/whatsapp-simulator/?phone={active_phone.replace('+', '%2B')}")
 
