@@ -22,8 +22,14 @@
         "http://127.0.0.1:8000/mock-portal/*",
         "http://localhost:8000/mock-portal/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ]
 }
