@@ -1,7 +1,9 @@
 from django.urls import path
+from django.contrib.auth.views import LoginView
 from . import views
 
 urlpatterns = [
+    path("operator-login/", LoginView.as_view(template_name="registration/login.html"), name="operator_login"),
     path("", views.dashboard, name="dashboard"),
     path("applications/new/", views.application_create, name="application_create"),
     path("applications/<uuid:pk>/", views.application_detail, name="application_detail"),
