@@ -145,10 +145,10 @@ def _build_checklist_message(service: ServiceType, app_id: str) -> str:
     return "\n".join(lines)
 
 
-def _build_my_certificates_message(phone_number: str) -> str:
+def _build_my_certificates_message(phone_number: str, kendra: Kendra) -> str:
     apps = (
         Application.objects.select_related("service_type", "citizen")
-        .filter(citizen__mobile_number=phone_number)
+        .filter(citizen__mobile_number=phone_number, kendra=kendra)
         .order_by("-created_at")[:5]
     )
     if not apps:
@@ -169,7 +169,8 @@ def _build_my_certificates_message(phone_number: str) -> str:
 
 
 def handle_incoming_message(
-    wa_message_id: str, from_number: str, text: str, message_type: str = "text"
+    wa_message_id: str, from_number: str, text: str, message_type: str = "text",
+    kendra: Kendra | None = None,
 ) -> tuple[bool, WhatsAppMessage | None]:
     """
     Process a single inbound WhatsApp message idempotently.
@@ -192,12 +193,18 @@ def handle_incoming_message(
         delivery_mode="cloud_api" if settings.WHATSAPP_ACCESS_TOKEN else "mock",
     )
 
+    if kendra is None and settings.DEBUG:
+        kendra = Kendra.objects.filter(is_active=True).first()
+    if kendra is None:
+        logger.warning("Ignoring WhatsApp intake without a mapped Kendra workspace.")
+        return False, None
+
     cleaned = (text or "").strip()
     lower = cleaned.lower()
 
     # 1. Citizen asks for ready certificates / status
     if any(kw in lower for kw in ("माझे दाखले", "दखले", "my cert", "status", "daakhle")):
-        reply = send_text_message(normalized, _build_my_certificates_message(normalized))
+        reply = send_text_message(normalized, _build_my_certificates_message(normalized, kendra))
         return True, reply
 
     services = _get_active_services()
@@ -215,7 +222,6 @@ def handle_incoming_message(
                 break
 
     if chosen is not None:
-        kendra = Kendra.objects.filter(is_active=True).first()
         if kendra is not None:
             citizen, _ = Citizen.objects.get_or_create(
                 kendra=kendra,
