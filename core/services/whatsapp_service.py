@@ -202,6 +202,36 @@ def handle_incoming_message(
     cleaned = (text or "").strip()
     lower = cleaned.lower()
 
+    citizen = Citizen.objects.filter(kendra=kendra, mobile_number=normalized).select_related(
+        "pending_service_type"
+    ).first()
+    if citizen and citizen.pending_service_type_id:
+        if lower in {"हो", "yes", "agree", "i agree"}:
+            chosen_pending = citizen.pending_service_type
+            citizen.consent_given_at = timezone.now()
+            citizen.pending_service_type = None
+            citizen.save(update_fields=["consent_given_at", "pending_service_type"])
+            app = Application.objects.create(
+                kendra=kendra, citizen=citizen, service_type=chosen_pending,
+                status=Application.Status.DRAFT,
+            )
+            AuditLog.objects.create(
+                kendra=kendra, application=app, actor="whatsapp-bot",
+                action="whatsapp_intake_created",
+                details={"service": chosen_pending.slug, "from": normalized, "consent": "explicit"},
+            )
+            reply = send_text_message(
+                normalized, _build_checklist_message(chosen_pending, str(app.id))
+            )
+            return True, reply
+        if lower in {"नाही", "no", "decline"}:
+            citizen.pending_service_type = None
+            citizen.save(update_fields=["pending_service_type"])
+            return True, send_text_message(normalized, "ठीक आहे. आपली सहमती नोंदवली नाही आणि अर्ज तयार केलेला नाही.")
+        return True, send_text_message(
+            normalized, "कृपया गोपनीयता सूचनेसाठी *हो* किंवा *नाही* असे उत्तर द्या. सहमती मिळेपर्यंत अर्ज तयार होणार नाही."
+        )
+
     # 1. Citizen asks for ready certificates / status
     if any(kw in lower for kw in ("माझे दाखले", "दखले", "my cert", "status", "daakhle")):
         reply = send_text_message(normalized, _build_my_certificates_message(normalized, kendra))
@@ -222,33 +252,37 @@ def handle_incoming_message(
                 break
 
     if chosen is not None:
-        if kendra is not None:
-            citizen, _ = Citizen.objects.get_or_create(
-                kendra=kendra,
-                mobile_number=normalized,
-                defaults={"consent_given_at": timezone.now()},
+        citizen, _ = Citizen.objects.get_or_create(
+            kendra=kendra,
+            mobile_number=normalized,
+        )
+        if not citizen.consent_given_at:
+            citizen.pending_service_type = chosen
+            citizen.save(update_fields=["pending_service_type"])
+            consent_prompt = (
+                f"{DPDP_CONSENT_MR}\\n\\n"
+                "अर्ज तयार करण्यासाठी वरील सूचना वाचून सहमती असल्यास *हो* पाठवा. "
+                "सहमती नसेल तर *नाही* पाठवा. सहमतीपूर्वी अर्ज तयार केला जाणार नाही."
             )
-            if not citizen.consent_given_at:
-                citizen.consent_given_at = timezone.now()
-                citizen.save(update_fields=["consent_given_at"])
+            return True, send_text_message(normalized, consent_prompt)
 
-            app = Application.objects.create(
-                kendra=kendra,
-                citizen=citizen,
-                service_type=chosen,
-                status=Application.Status.DRAFT,
-            )
-            AuditLog.objects.create(
-                kendra=kendra,
-                application=app,
-                actor="whatsapp-bot",
-                action="whatsapp_intake_created",
-                details={"service": chosen.slug, "from": normalized},
-            )
-            reply = send_text_message(
-                normalized, _build_checklist_message(chosen, str(app.id))
-            )
-            return True, reply
+        app = Application.objects.create(
+            kendra=kendra,
+            citizen=citizen,
+            service_type=chosen,
+            status=Application.Status.DRAFT,
+        )
+        AuditLog.objects.create(
+            kendra=kendra,
+            application=app,
+            actor="whatsapp-bot",
+            action="whatsapp_intake_created",
+            details={"service": chosen.slug, "from": normalized, "consent": "previously_recorded"},
+        )
+        reply = send_text_message(
+            normalized, _build_checklist_message(chosen, str(app.id))
+        )
+        return True, reply
 
     # 3. Media upload hint (future: Celery downloads media_id & triggers Gemini OCR)
     if message_type in ("image", "document"):
