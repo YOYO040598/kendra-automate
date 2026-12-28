@@ -105,6 +105,7 @@ PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
 PRIVATE_MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+LOGIN_REDIRECT_URL = "/"
 
 # Gemini OCR configuration (falls back to mock extractor when empty)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
