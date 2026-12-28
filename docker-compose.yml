@@ -20,7 +20,7 @@ services:
     env_file:
       - .env
     environment:
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+      DJANGO_DEBUG: "False"
       POSTGRES_DB: ${POSTGRES_DB:-kendra}
       POSTGRES_USER: ${POSTGRES_USER:-kendra}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
