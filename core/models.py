@@ -95,7 +95,14 @@ class Citizen(models.Model):
     consent_given_at = models.DateTimeField(
         null=True,
         blank=True,
-        help_text="Timestamp when citizen accepted DPDP Act Marathi privacy notice",
+        help_text="Timestamp when citizen explicitly accepted the Marathi privacy notice",
+    )
+    pending_service_type = models.ForeignKey(
+        "core.ServiceType",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="pending_citizens",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
