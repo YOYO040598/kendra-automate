@@ -27,6 +27,30 @@ class Kendra(models.Model):
         return f"{self.name} ({self.code})"
 
 
+class KendraMembership(models.Model):
+    """Explicit user-to-Kendra access grant for tenant isolation."""
+
+    class Role(models.TextChoices):
+        OPERATOR = "operator", "Operator"
+        MANAGER = "manager", "Manager"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="kendra_memberships"
+    )
+    kendra = models.ForeignKey(Kendra, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.OPERATOR)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "kendra"), name="unique_kendra_user_membership")
+        ]
+        ordering = ["kendra__name", "user__username"]
+
+    def __str__(self):
+        return f"{self.user} — {self.kendra} ({self.role})"
+
+
 class ServiceType(models.Model):
     """Government certificate service with Marathi menu label & required docs."""
 
