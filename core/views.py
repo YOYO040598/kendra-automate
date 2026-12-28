@@ -94,8 +94,6 @@ def operator_required(view):
     return wrapped
 
 
-@operator_required
-
 def _visible_kendra_ids(user):
     if user.is_superuser:
         return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
@@ -108,6 +106,7 @@ def _visible_kendra_ids(user):
     return Kendra.objects.none().values_list("pk", flat=True)
 
 
+@operator_required
 def dashboard(request):
     query = (request.GET.get("q") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
