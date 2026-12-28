@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from .models import Application, Citizen, Document, Kendra, ServiceType
+from .models import Application, Citizen, Document, Kendra, KendraMembership, ServiceType
 from .services.document_processor import process_document_for_portal, sanitize_filename
 from .services.mismatch_detector import detect_mismatches, mask_aadhaar
 
@@ -87,6 +87,26 @@ class WorkflowIntegrationTests(TestCase):
         call_command("seed_demo")
         self.kendra = Kendra.objects.first()
         self.service = ServiceType.objects.get(slug="income-certificate")
+
+    def test_operator_cannot_access_another_kendras_applications(self):
+        from django.contrib.auth import get_user_model
+        user_model = get_user_model()
+        operator_a = user_model.objects.create_user(username="operator-a", password="test-password-123")
+        operator_b = user_model.objects.create_user(username="operator-b", password="test-password-123")
+        kendra_b = Kendra.objects.create(name="Other Kendra", code="other-kendra")
+        KendraMembership.objects.create(user=operator_a, kendra=self.kendra)
+        KendraMembership.objects.create(user=operator_b, kendra=kendra_b)
+        citizen_a = Citizen.objects.create(kendra=self.kendra, mobile_number="+919800000001")
+        citizen_b = Citizen.objects.create(kendra=kendra_b, mobile_number="+919800000002")
+        app_a = Application.objects.create(kendra=self.kendra, citizen=citizen_a, service_type=self.service, status=Application.Status.APPROVED)
+        app_b = Application.objects.create(kendra=kendra_b, citizen=citizen_b, service_type=self.service, status=Application.Status.APPROVED)
+
+        with override_settings(DEBUG=False):
+            self.client.force_login(operator_a)
+            response = self.client.get(reverse("application_detail", args=[app_b.pk]))
+            self.assertEqual(response.status_code, 404)
+            listed = self.client.get(reverse("applications_list_api"))
+            self.assertEqual([row["id"] for row in listed.json()["applications"]], [str(app_a.pk)])
 
     def test_operator_data_requires_login_in_production(self):
         with override_settings(DEBUG=False):
