@@ -1,10 +1,12 @@
 import json
 import uuid
+from functools import wraps
 from datetime import date
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -78,6 +80,17 @@ def _recompute_mismatches(application: Application) -> None:
     application.mismatch_warnings = detect_mismatches(docs_payload)
 
 
+def operator_required(view):
+    """Require an authenticated operator in production; keep local demo friction low."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if settings.DEBUG or request.user.is_authenticated:
+            return view(request, *args, **kwargs)
+        return redirect_to_login(request.get_full_path(), "/admin/login/")
+    return wrapped
+
+
+@operator_required
 def dashboard(request):
     query = (request.GET.get("q") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
@@ -287,9 +300,15 @@ def application_detail(request, pk):
     )
 
 
-def _with_extension_cors(response):
-    """Allow local Chrome Extension MV3 requests during development."""
-    response["Access-Control-Allow-Origin"] = "*"
+def _with_extension_cors(response, request):
+    """Allow the installed Chrome extension to call read-only APIs with its login session."""
+    origin = request.headers.get("Origin", "")
+    if settings.DEBUG:
+        response["Access-Control-Allow-Origin"] = "*"
+    elif origin.startswith("chrome-extension://"):
+        response["Access-Control-Allow-Origin"] = origin
+        response["Access-Control-Allow-Credentials"] = "true"
+        response["Vary"] = "Origin"
     response["Access-Control-Allow-Methods"] = "GET, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type"
     return response
@@ -322,7 +341,7 @@ def applications_list_api(request):
         }
         for a in apps
     ]
-    return _with_extension_cors(JsonResponse({"applications": data}))
+    return _with_extension_cors(JsonResponse({"applications": data}), request)
 
 
 def download_processed_document(request, doc_id):
@@ -342,7 +361,7 @@ def download_processed_document(request, doc_id):
         filename=doc.sanitized_filename,
         content_type=doc.processed_mime or "application/octet-stream",
     )
-    return _with_extension_cors(response)
+    return _with_extension_cors(response, request)
 
 
 def autofill_payload_api(request, pk):
@@ -395,10 +414,11 @@ def autofill_payload_api(request, pk):
             if doc.processed_file_path
         ],
     }
-    return _with_extension_cors(JsonResponse(payload))
+    return _with_extension_cors(JsonResponse(payload), request)
 
 
 @require_POST
+@operator_required
 def delete_application_raw_docs(request, pk):
     """Manual privacy purge trigger for a single application (keeps final cert)."""
     application = get_object_or_404(Application, pk=pk)
