@@ -24,12 +24,14 @@ function setLogs(items) {
 async function loadApplications() {
   const baseUrl = baseUrlInput.value.trim().replace(/\/+$/, "");
   await chrome.storage.local.set({ baseUrl });
+  try { await ensureBackendPermission(baseUrl); } catch (err) { setStatus(err.message, "error"); return; }
   setStatus("Loading applications from Django...");
   setLogs([]);
 
   try {
-    const res = await fetch(`${baseUrl}/api/applications/`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const res = await fetch(`${baseUrl}/api/applications/`, { credentials: "include" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 302 || res.status === 401 ? " — sign in to the backend first" : ""}`);
+    if (!(res.headers.get("content-type") || "").includes("application/json")) throw new Error("Backend returned a login page; sign in to the backend first.");
     const data = await res.json();
     const apps = data.applications || [];
 
@@ -60,12 +62,14 @@ async function autoFillActiveTab() {
     return;
   }
 
+  try { await ensureBackendPermission(baseUrl); } catch (err) { setStatus(err.message, "error"); return; }
   setStatus("Fetching verified payload from Django...");
   setLogs([]);
 
   try {
-    const res = await fetch(`${baseUrl}/api/applications/${appId}/autofill/`);
+    const res = await fetch(`${baseUrl}/api/applications/${appId}/autofill/`, { credentials: "include" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!(res.headers.get("content-type") || "").includes("application/json")) throw new Error("Backend returned a login page; sign in to the backend first.");
     const payload = await res.json();
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
