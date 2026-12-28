@@ -1,4 +1,23 @@
 from django.contrib import admin
+
+
+class SuperuserOnlyAdmin(SuperuserOnlyAdmin):
+    """Keep global admin data and membership management out of operator accounts."""
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
 from .models import Application, AuditLog, Citizen, Document, Kendra, KendraMembership, ServiceType, WhatsAppMessage
 
 
