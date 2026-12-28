@@ -58,13 +58,22 @@ python manage.py runserver
 ```bash
 cp .env.example .env
 # Set DJANGO_DEBUG=False, a unique DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_PASSWORD,
-# DJANGO_CSRF_TRUSTED_ORIGINS, and a unique WHATSAPP_VERIFY_TOKEN in .env.\n# Never keep example credentials.
+# DJANGO_CSRF_TRUSTED_ORIGINS, and a unique WHATSAPP_VERIFY_TOKEN in .env.
+# Never keep example credentials.
 docker compose up -d --build
 # Create the first administrator:
 docker compose exec web python manage.py createsuperuser
-# Set Kendra.whatsapp_number to the matching Meta business display number.\n# Create operator accounts and KendraMembership records in Django admin.
+# Set Kendra.whatsapp_number to the matching Meta business display number.
+# Create operator accounts and KendraMembership records in Django admin.
 # Operators sign in at https://YOUR_HOST/operator-login/ before using the extension.
 ```
+
+Production notes:
+- Docker Compose forces `DJANGO_DEBUG=False` and binds the web container to loopback; put an HTTPS reverse proxy in front.
+- Production startup rejects placeholder secrets and local-only hosts.
+- The Chrome extension requests access only to the configured backend origin and uses the signed-in operator session.
+- WhatsApp webhooks are routed using `Kendra.whatsapp_number`; only a mapped workspace processes intake.
+- Demo records are not seeded automatically; run `seed_demo` only in a non-production environment.
 
 Services started:
 - `db`: PostgreSQL 16 (persistent `pgdata` volume)
