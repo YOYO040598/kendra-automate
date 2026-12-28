@@ -23,14 +23,14 @@ function setLogs(items) {
 
 async function loadApplications() {
   const baseUrl = baseUrlInput.value.trim().replace(/\/+$/, "");
-  await chrome.storage.local.set({ baseUrl });
   try { await ensureBackendPermission(baseUrl); } catch (err) { setStatus(err.message, "error"); return; }
+  await chrome.storage.local.set({ baseUrl });
   setStatus("Loading applications from Django...");
   setLogs([]);
 
   try {
     const res = await fetch(`${baseUrl}/api/applications/`, { credentials: "include" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 302 || res.status === 401 ? " — sign in to the backend first" : ""}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? " — open the backend and sign in first" : ""}`);
     if (!(res.headers.get("content-type") || "").includes("application/json")) throw new Error("Backend returned a login page; sign in to the backend first.");
     const data = await res.json();
     const apps = data.applications || [];
@@ -68,9 +68,24 @@ async function autoFillActiveTab() {
 
   try {
     const res = await fetch(`${baseUrl}/api/applications/${appId}/autofill/`, { credentials: "include" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (!(res.headers.get("content-type") || "").includes("application/json")) throw new Error("Backend returned a login page; sign in to the backend first.");
+    if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 401 ? " — open the backend and sign in first" : ""}`);
+    if (!(res.headers.get("content-type") || "").includes("application/json")) throw new Error("Backend returned a login page; open the backend and sign in first.");
     const payload = await res.json();
+
+    // Download private files in the extension context, where the authenticated session is available.
+    for (const doc of payload.documents || []) {
+      const downloadUrl = new URL(doc.download_url, baseUrl);
+      if (downloadUrl.origin !== new URL(baseUrl).origin) throw new Error("Backend returned an unexpected document host.");
+      const fileResponse = await fetch(downloadUrl.href, { credentials: "include" });
+      if (!fileResponse.ok) throw new Error(`Could not download ${doc.filename} (HTTP ${fileResponse.status}).`);
+      const blob = await fileResponse.blob();
+      doc.download_url = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Could not prepare a document for the portal."));
+        reader.readAsDataURL(blob);
+      });
+    }
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id) throw new Error("No active browser tab found.");
