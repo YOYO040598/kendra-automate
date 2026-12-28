@@ -18,6 +18,7 @@ import json
 import logging
 import urllib.request
 import uuid
+from urllib.parse import quote
 
 from django.conf import settings
 from django.utils import timezone
@@ -118,6 +119,101 @@ def _get_active_services() -> list[ServiceType]:
     return list(ServiceType.objects.filter(is_active=True).order_by("name_en"))
 
 
+MAX_MEDIA_BYTES = 10 * 1024 * 1024
+MIME_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+                   "application/pdf": ".pdf"}
+CAPTION_HINTS = {
+    "aadhaar": ("aadhaar", "aadhar", "आधार"),
+    "ration_card": ("ration", "रेशन"),
+    "pan": ("pan card", "पॅन"),
+    "photo": ("photo", "फोटो"),
+    "signature": ("signature", "sign", "सही"),
+    "income_proof": ("income", "उत्पन्न", "पगार"),
+    "leaving_cert": ("leaving", "शाळा"),
+}
+
+
+def _graph_get(url: str, limit: int) -> bytes:
+    if not url.startswith("https://"):
+        raise ValueError("Media URL must be HTTPS")
+    request = urllib.request.Request(
+        url, headers={"Authorization": f"Bearer {settings.WHATSAPP_ACCESS_TOKEN}"}
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("File is too large")
+    return data
+
+
+def download_media(media_id: str) -> tuple[bytes, str]:
+    """Meta gives a short-lived URL for a media id; both calls need the token."""
+    version = settings.WHATSAPP_GRAPH_API_VERSION
+    info = json.loads(_graph_get(
+        f"https://graph.facebook.com/{version}/{quote(media_id, safe='')}", 64 * 1024
+    ))
+    return _graph_get(info["url"], MAX_MEDIA_BYTES), info.get("mime_type", "")
+
+
+def _doc_type_from_caption(caption: str) -> str:
+    words = (caption or "").lower()
+    for doc_type, hints in CAPTION_HINTS.items():
+        if any(hint in words for hint in hints):
+            return doc_type
+    return "auto"
+
+
+def _receive_document(kendra: Kendra, phone: str, media: dict | None) -> str:
+    """Save a photo or PDF into the customer's latest open application. Returns the reply."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core.forms import DocumentUploadForm
+    from core.services.intake import ingest_document
+
+    application = (
+        Application.objects.select_related("kendra", "citizen", "service_type")
+        .filter(
+            kendra=kendra, citizen__mobile_number=phone, citizen__consent_given_at__isnull=False,
+            status__in=("draft", "docs_pending", "ready_for_review"),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if application is None:
+        return "कागदपत्र पाठवण्यापूर्वी दाखला निवडा. मेनूसाठी *नमस्कार* पाठवा."
+    retry = "क्षमस्व, फाईल घेता आली नाही. कृपया स्पष्ट फोटो किंवा PDF पुन्हा पाठवा."
+    if not (media and media.get("id") and settings.WHATSAPP_ACCESS_TOKEN):
+        return retry
+    try:
+        data, mime = download_media(media["id"])
+        extension = MIME_EXTENSIONS.get(mime.split(";")[0])
+        if not extension:
+            return retry
+        upload = SimpleUploadedFile(f"whatsapp{extension}", data)
+        form = DocumentUploadForm({"doc_type": "other"}, {"file": upload})
+        if not form.is_valid():
+            return retry
+        doc = ingest_document(
+            application, data, upload.name, mime.split(";")[0],
+            _doc_type_from_caption(media.get("caption", "")), "whatsapp-bot",
+        )
+    except Exception:
+        logger.warning("Could not receive WhatsApp media", exc_info=True)
+        return retry
+    if doc.is_blurry_or_incomplete:
+        return doc.quality_feedback_mr or retry
+    label = DOC_LABELS_MR.get(doc.doc_type, "कागदपत्र")
+    have = set(application.documents.values_list("doc_type", flat=True))
+    missing = [
+        DOC_LABELS_MR.get(key, key)
+        for key in application.service_type.required_docs_json if key not in have
+    ]
+    reply = f"✅ {label} मिळाले."
+    if missing:
+        return reply + "\n\nअजून पाठवा:\n" + "\n".join(f"• {item}" for item in missing)
+    return reply + "\n\nसर्व कागदपत्रे मिळाली. ऑपरेटर तपासणी करतील."
+
+
 def _build_menu_message(services: list[ServiceType]) -> str:
     lines = ["नमस्कार! आपले सरकार सेवा केंद्रात आपले स्वागत आहे. 🙏", ""]
     lines.append("कृपया आवश्यक दाखल्याचा क्रमांक पाठवा:")
@@ -170,7 +266,7 @@ def _build_my_certificates_message(phone_number: str, kendra: Kendra) -> str:
 
 def handle_incoming_message(
     wa_message_id: str, from_number: str, text: str, message_type: str = "text",
-    kendra: Kendra | None = None,
+    kendra: Kendra | None = None, media: dict | None = None,
 ) -> tuple[bool, WhatsAppMessage | None]:
     """
     Process a single inbound WhatsApp message idempotently.
@@ -232,6 +328,9 @@ def handle_incoming_message(
             normalized, "कृपया गोपनीयता सूचनेसाठी *हो* किंवा *नाही* असे उत्तर द्या. सहमती मिळेपर्यंत अर्ज तयार होणार नाही."
         )
 
+    if message_type in ("image", "document"):
+        return True, send_text_message(normalized, _receive_document(kendra, normalized, media))
+
     # 1. Citizen asks for ready certificates / status
     if any(kw in lower for kw in ("माझे दाखले", "दखले", "my cert", "status", "daakhle")):
         reply = send_text_message(normalized, _build_my_certificates_message(normalized, kendra))
@@ -281,15 +380,6 @@ def handle_incoming_message(
         )
         reply = send_text_message(
             normalized, _build_checklist_message(chosen, str(app.id))
-        )
-        return True, reply
-
-    # 3. Media upload hint (future: Celery downloads media_id & triggers Gemini OCR)
-    if message_type in ("image", "document"):
-        reply = send_text_message(
-            normalized,
-            "क्षमस्व, सध्या WhatsApp वरून कागदपत्रे स्वीकारली जात नाहीत. "
-            "कृपया मूळ कागदपत्रे घेऊन सेवा केंद्रावर या.",
         )
         return True, reply
 

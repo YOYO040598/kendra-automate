@@ -1,4 +1,6 @@
 import io
+import tempfile
+from unittest import mock
 from datetime import timedelta
 from pathlib import Path
 
@@ -8,9 +10,11 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 from PIL import Image
 
 from .models import Application, Citizen, Document, Kendra, KendraMembership, ServiceType
+from .services.desktop_export import build_workbook
 from .services.ocr_service import extract_document_data
 from .services.document_processor import process_document_for_portal, sanitize_filename
 from .services.mismatch_detector import detect_mismatches, mask_aadhaar
@@ -459,7 +463,7 @@ class ProductionSafetyTests(TestCase):
         _, reply = handle_incoming_message(
             "m2", "919876511111", "", message_type="image", kendra=self.kendra
         )
-        self.assertIn("स्वीकारली जात नाहीत", reply.body)
+        self.assertIn("दाखला निवडा", reply.body)
 
     def test_kendra_number_is_normalized_and_unique(self):
         from django.core.exceptions import ValidationError
@@ -468,4 +472,64 @@ class ProductionSafetyTests(TestCase):
         self.assertEqual(first.whatsapp_number, "+919000000009")
         with self.assertRaises(ValidationError):
             Kendra(name="B", code="b", whatsapp_number="9000000009").full_clean()
+
+
+@override_settings(DEBUG=True, GEMINI_API_KEY="", WHATSAPP_ACCESS_TOKEN="test-token", WHATSAPP_PHONE_NUMBER_ID="")
+class WhatsAppDesktopTests(TestCase):
+    def setUp(self):
+        call_command("seed_demo")
+        self.kendra = Kendra.objects.first()
+        self.desktop = tempfile.TemporaryDirectory()
+        self.media = tempfile.TemporaryDirectory()
+        override = override_settings(
+            KENDRA_DESKTOP_DIR=self.desktop.name, PRIVATE_MEDIA_ROOT=Path(self.media.name)
+        )
+        override.enable()
+        self.addCleanup(override.disable)
+        self.addCleanup(self.desktop.cleanup)
+        self.addCleanup(self.media.cleanup)
+        handle_incoming_message("d1", "919876500000", "1", kendra=self.kendra)
+        handle_incoming_message("d2", "919876500000", "हो", kendra=self.kendra)
+
+    def _send_photo(self):
+        photo = (_make_sample_image_bytes(), "image/jpeg")
+        with mock.patch("core.services.whatsapp_service.download_media", return_value=photo):
+            _, reply = handle_incoming_message(
+                "d3", "919876500000", "", message_type="image", kendra=self.kendra,
+                media={"id": "123"},
+            )
+        return reply
+
+    def test_photo_creates_named_folder_and_fills_columns(self):
+        reply = self._send_photo()
+        self.assertIn("मिळाले", reply.body)
+        application = Application.objects.get()
+        self.assertEqual(application.pincode, "422209")
+        folder = next(Path(self.desktop.name).glob("Yogesh Ramesh Patil - 0000 - *"))
+        self.assertTrue((folder / "details.xlsx").is_file())
+        self.assertEqual(len(list(folder.glob("aadhaar_*.pdf"))), 1)
+        sheet = load_workbook(Path(self.desktop.name) / f"Register - {self.kendra.code}.xlsx").active
+        self.assertEqual(sheet["A2"].value, "Yogesh Ramesh Patil")
+
+    def test_purge_removes_desktop_copy(self):
+        self._send_photo()
+        Document.objects.update(expires_at=timezone.now() - timedelta(days=1))
+        call_command("purge_expired_docs")
+        self.assertEqual(list(Path(self.desktop.name).rglob("aadhaar_*")), [])
+
+    def test_formula_text_stays_text(self):
+        self._send_photo()
+        Application.objects.update(applicant_name_en="=HYPERLINK(1)")
+        cell = build_workbook(Application.objects.all()).active["A2"]
+        self.assertEqual(cell.data_type, "s")
+
+    def test_tunnel_requests_need_login_even_in_debug(self):
+        with override_settings(ALLOWED_HOSTS=["x.trycloudflare.com"]):
+            response = self.client.get(reverse("dashboard"), HTTP_HOST="x.trycloudflare.com")
+        self.assertEqual(response.status_code, 302)
+
+    def test_export_downloads_excel(self):
+        response = self.client.get(reverse("export_register"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
 

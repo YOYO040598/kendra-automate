@@ -15,6 +15,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from core.models import AuditLog, Document
+from core.services.desktop_export import sync_application_folder
 
 
 class Command(BaseCommand):
@@ -41,6 +42,7 @@ class Command(BaseCommand):
             doc.raw_deleted_at = now
             doc.save(update_fields=["raw_file_path", "processed_file_path", "raw_deleted_at"])
             deleted_count += 1
+            sync_application_folder(doc.application)
 
             AuditLog.objects.create(
                 kendra=doc.application.kendra,

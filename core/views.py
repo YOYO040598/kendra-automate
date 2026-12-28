@@ -2,7 +2,6 @@ import json
 import logging
 import uuid
 from functools import wraps
-from datetime import date
 from pathlib import Path
 
 from django.conf import settings
@@ -17,9 +16,8 @@ from django.views.decorators.http import require_POST
 
 from .forms import ApplicationReviewForm, DocumentUploadForm, NewApplicationForm
 from .models import Application, AuditLog, Citizen, Document, Kendra, KendraMembership, WhatsAppMessage
-from .services.document_processor import process_document_for_portal
-from .services.mismatch_detector import detect_mismatches
-from .services.ocr_service import extract_document_data
+from .services.desktop_export import build_workbook, sync_application_folder
+from .services.intake import ingest_document
 from .services.whatsapp_service import (
     handle_incoming_message,
     normalize_phone,
@@ -31,63 +29,16 @@ from .services.whatsapp_service import (
 logger = logging.getLogger(__name__)
 
 
-def _save_private_file(app_id: str, filename: str, content: bytes) -> str:
-    rel_path = Path(str(app_id)) / filename
-    full_path = Path(settings.PRIVATE_MEDIA_ROOT) / rel_path
-    full_path.parent.mkdir(parents=True, exist_ok=True)
-    full_path.write_bytes(content)
-    return str(rel_path)
-
-
-def _apply_extracted_fields(application: Application, extracted: dict, confidence: dict) -> None:
-    """Populate blank application fields from AI OCR output without overwriting edits."""
-    field_map = {
-        "full_name_en": "applicant_name_en",
-        "full_name_mr": "applicant_name_mr",
-        "gender": "gender",
-        "address": "address",
-        "district": "district",
-        "taluka": "taluka",
-        "village": "village",
-        "pincode": "pincode",
-        "annual_income": "annual_income",
-        "masked_aadhaar": "masked_aadhaar",
-    }
-    for src, dst in field_map.items():
-        val = (extracted.get(src) or "").strip()
-        if val and not getattr(application, dst):
-            setattr(application, dst, val)
-
-    dob_str = (extracted.get("date_of_birth") or "").strip()
-    if dob_str and not application.date_of_birth:
-        try:
-            application.date_of_birth = date.fromisoformat(dob_str)
-        except ValueError:
-            pass
-
-    if confidence:
-        merged = dict(application.field_confidence or {})
-        merged.update(confidence)
-        application.field_confidence = merged
-
-
-def _recompute_mismatches(application: Application) -> None:
-    docs_payload = [
-        {
-            "doc_label": doc.get_doc_type_display(),
-            "extracted_data": doc.extracted_data,
-        }
-        for doc in application.documents.all()
-        if doc.extracted_data
-    ]
-    application.mismatch_warnings = detect_mismatches(docs_payload)
+def _local_demo(request) -> bool:
+    host = request.get_host().rsplit(":", 1)[0]
+    return settings.DEBUG and host in ("localhost", "127.0.0.1", "testserver")
 
 
 def operator_required(view):
     """Require an authenticated operator in production; keep local demo friction low."""
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if settings.DEBUG or request.user.is_authenticated:
+        if _local_demo(request) or request.user.is_authenticated:
             return view(request, *args, **kwargs)
         if request.path.startswith("/api/") or request.path.startswith("/documents/"):
             return _with_extension_cors(
@@ -104,7 +55,7 @@ def _visible_kendra_ids(user):
         return KendraMembership.objects.filter(
             user=user
         ).values_list("kendra_id", flat=True)
-    if settings.DEBUG:
+    if settings.DEBUG:  # only reachable through _local_demo
         return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
     return Kendra.objects.none().values_list("pk", flat=True)
 
@@ -137,6 +88,15 @@ def dashboard(request):
         ).count(),
     }
 
+    apps = list(apps.prefetch_related("documents")[:200])
+    for app in apps:
+        received = {d.doc_type for d in app.documents.all()}
+        app.checklist = [
+            (Document.DocType(key).label, key in received)
+            for key in app.service_type.required_docs_json if key in Document.DocType.values
+        ]
+        app.received_count = sum(done for _, done in app.checklist)
+
     return render(
         request,
         "core/dashboard.html",
@@ -149,6 +109,20 @@ def dashboard(request):
             "gemini_live": bool(settings.GEMINI_API_KEY),
         },
     )
+
+
+@operator_required
+def export_register(request):
+    """All visible applications as one Excel sheet."""
+    rows = Application.objects.select_related("citizen", "service_type").filter(
+        kendra_id__in=_visible_kendra_ids(request.user)
+    )
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    response["Content-Disposition"] = f'attachment; filename="register-{timezone.localdate()}.xlsx"'
+    build_workbook(rows).save(response)
+    return response
 
 
 @operator_required
@@ -182,6 +156,7 @@ def application_create(request):
                 action="application_created",
                 details={"service": service_type.slug, "mobile": mobile},
             )
+            sync_application_folder(application)
             messages.success(request, "Application created. Upload citizen documents below.")
             return redirect("application_detail", pk=application.pk)
     else:
@@ -209,79 +184,22 @@ def application_detail(request, pk):
                 uploaded = upload_form.cleaned_data["file"]
                 raw_bytes = uploaded.read()
 
-                # 1. Resize / compress to Aaple Sarkar portal limits
+                actor = request.user.username if request.user.is_authenticated else "operator"
                 try:
-                    processed = process_document_for_portal(raw_bytes, uploaded.name, doc_type)
+                    doc = ingest_document(
+                        application, raw_bytes, uploaded.name,
+                        uploaded.content_type or "image/jpeg", doc_type, actor,
+                    )
                 except Exception:
                     logger.warning("Could not process upload", exc_info=True)
                     messages.error(request, "This file is damaged or not a readable image/PDF.")
                     return redirect("application_detail", pk=application.pk)
-                raw_rel = _save_private_file(
-                    str(application.id),
-                    f"raw_{processed.sanitized_filename}",
-                    raw_bytes,
-                )
-                proc_rel = _save_private_file(
-                    str(application.id),
-                    processed.sanitized_filename,
-                    processed.content,
-                )
-
-                # 2. Gemini Flash OCR + clarity check (or mock fallback)
-                ocr = extract_document_data(
-                    raw_bytes, uploaded.content_type or "image/jpeg", doc_type
-                )
-
-                doc = Document.objects.create(
-                    application=application,
-                    doc_type=doc_type,
-                    original_filename=uploaded.name,
-                    sanitized_filename=processed.sanitized_filename,
-                    raw_file_path=raw_rel,
-                    processed_file_path=proc_rel,
-                    processed_mime=processed.mime_type,
-                    raw_size_kb=processed.raw_size_kb,
-                    processed_size_kb=processed.processed_size_kb,
-                    portal_preset_used=processed.preset_used,
-                    ocr_engine=ocr["engine"],
-                    extracted_data=ocr["extracted_data"],
-                    is_blurry_or_incomplete=ocr["is_blurry_or_incomplete"],
-                    quality_feedback_mr=ocr["quality_feedback_mr"],
-                    expires_at=None if doc_type == Document.DocType.FINAL_CERT else (
-                        timezone.now() + timezone.timedelta(days=settings.RAW_DOC_RETENTION_DAYS)
-                    ),
-                )
-
-                if doc_type == Document.DocType.FINAL_CERT:
-                    application.status = Application.Status.READY
+                if doc.doc_type == Document.DocType.FINAL_CERT:
                     send_certificate_ready_notification(application)
-                else:
-                    _apply_extracted_fields(
-                        application, ocr["extracted_data"], ocr["confidence"]
-                    )
-                    _recompute_mismatches(application)
-                    if ocr["is_blurry_or_incomplete"]:
-                        application.status = Application.Status.DOCS_PENDING
-                    elif application.status == Application.Status.DRAFT:
-                        application.status = Application.Status.READY_FOR_REVIEW
-
-                application.save()
-                AuditLog.objects.create(
-                    kendra=application.kendra,
-                    application=application,
-                    actor=request.user.username if request.user.is_authenticated else "operator",
-                    action="document_uploaded",
-                    details={
-                        "doc_type": doc_type,
-                        "raw_kb": processed.raw_size_kb,
-                        "processed_kb": processed.processed_size_kb,
-                        "ocr_engine": ocr["engine"],
-                    },
-                )
                 messages.success(
                     request,
                     f"Uploaded {doc.get_doc_type_display()}: "
-                    f"{processed.raw_size_kb} KB → {processed.processed_size_kb} KB ({processed.preset_used})",
+                    f"{doc.raw_size_kb} KB → {doc.processed_size_kb} KB ({doc.portal_preset_used})",
                 )
                 return redirect("application_detail", pk=application.pk)
 
@@ -306,6 +224,7 @@ def application_detail(request, pk):
                     action_name = "application_updated"
                     messages.success(request, "Application details saved.")
                 app.save()
+                sync_application_folder(app)
                 AuditLog.objects.create(
                     kendra=app.kendra,
                     application=app,
@@ -482,6 +401,7 @@ def delete_application_raw_docs(request, pk):
         action="manual_privacy_purge",
         details={"deleted_count": count},
     )
+    sync_application_folder(application)
     messages.success(request, f"Deleted {count} raw identity document(s) immediately.")
     return redirect("application_detail", pk=application.pk)
 
@@ -529,11 +449,14 @@ def whatsapp_webhook(request):
                     from_number = msg.get("from", "")
                     msg_type = msg.get("type", "text")
                     text_body = ""
+                    media = None
                     if msg_type == "text":
                         text_body = (msg.get("text") or {}).get("body", "")
+                    elif msg_type in ("image", "document"):
+                        media = msg.get(msg_type) or None
                     if wa_id and from_number:
                         did_process, _ = handle_incoming_message(
-                            wa_id, from_number, text_body, message_type=msg_type, kendra=mapped_kendra
+                            wa_id, from_number, text_body, message_type=msg_type, kendra=mapped_kendra, media=media
                         )
                         if did_process:
                             processed_count += 1

@@ -4,14 +4,13 @@
   <div class="toolbar">
     <div>
       <a href="{% url 'dashboard' %}" class="muted">&larr; Back to Dashboard</a>
-      <h2 style="margin:4px 0 0;">
+      <h1>
         {{ application.service_type.name_en }}
         <span class="muted" style="font-weight:400;">/ {{ application.service_type.name_mr }}</span>
-      </h2>
+      </h1>
       <div class="muted">
         Citizen: <strong>{{ application.citizen.mobile_number }}</strong> ·
-        Status: <span class="badge">{{ application.get_status_display }}</span> ·
-        Required: <code>{{ application.service_type.required_docs_json|join:", " }}</code>
+        Status: <span class="badge">{{ application.get_status_display }}</span>
       </div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -99,13 +98,15 @@
       {% endif %}
       <form method="post">
         {% csrf_token %}
+        <div class="fields">
         {% for field in review_form %}
-          <div class="field">
+          <div class="field {% if field.name == 'address' or field.name == 'operator_notes' %}wide{% endif %}">
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
-            {% if field.errors %}<div style="color:var(--danger); font-size:0.8rem;">{{ field.errors }}</div>{% endif %}
+            {% if field.errors %}<div class="err">{{ field.errors }}</div>{% endif %}
           </div>
         {% endfor %}
+        </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
           <button type="submit" name="save_review" value="1" class="btn btn-outline">Save Changes</button>
           <button type="submit" name="approve_app" value="1" class="btn btn-success">Approve (Ready to Auto-Fill)</button>

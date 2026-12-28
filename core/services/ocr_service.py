@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentExtraction(BaseModel):
+    document_type: str = Field(
+        default="other",
+        description="One of: aadhaar, ration_card, pan, photo, signature, income_proof, leaving_cert, other",
+    )
     full_name_en: str = Field(default="", description="Applicant full name in English")
     full_name_mr: str = Field(default="", description="Applicant full name in Marathi (Devanagari)")
     date_of_birth: str = Field(default="", description="DOB in YYYY-MM-DD format if visible")
@@ -43,6 +47,8 @@ class DocumentExtraction(BaseModel):
     confidence_dob: float = Field(default=0.95, ge=0.0, le=1.0)
     confidence_address: float = Field(default=0.90, ge=0.0, le=1.0)
 
+
+AUTO_HINT = "unknown type: first set `document_type` to what this file actually is"
 
 PROMPT_TEMPLATE = """
 You are an AI pre-check assistant for a Maharashtra Aaple Sarkar Seva Kendra.
@@ -110,6 +116,8 @@ def extract_document_data(file_bytes: bytes, mime_type: str, doc_type: str) -> d
     api_key = getattr(settings, "GEMINI_API_KEY", "")
     if not api_key:
         if settings.DEBUG:
+            if doc_type == "auto":
+                return {**_mock_extract("aadhaar"), "document_type": "aadhaar"}
             return _mock_extract(doc_type)
         return {
             "engine": "disabled",
@@ -128,7 +136,7 @@ def extract_document_data(file_bytes: bytes, mime_type: str, doc_type: str) -> d
             model=settings.GEMINI_MODEL,
             contents=[
                 types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
-                PROMPT_TEMPLATE.format(doc_type=doc_type),
+                PROMPT_TEMPLATE.format(doc_type=AUTO_HINT if doc_type == "auto" else doc_type),
             ],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -137,10 +145,12 @@ def extract_document_data(file_bytes: bytes, mime_type: str, doc_type: str) -> d
             ),
         )
         parsed = DocumentExtraction.model_validate_json(response.text)
-        masked = mask_aadhaar(parsed.id_number_last4) if doc_type == "aadhaar" else ""
+        kind = parsed.document_type.strip().lower() if doc_type == "auto" else doc_type
+        masked = mask_aadhaar(parsed.id_number_last4) if kind == "aadhaar" else ""
 
         return {
             "engine": settings.GEMINI_MODEL,
+            "document_type": kind,
             "extracted_data": {
                 "full_name_en": parsed.full_name_en,
                 "full_name_mr": parsed.full_name_mr,

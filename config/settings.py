@@ -81,6 +81,7 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            "OPTIONS": {"timeout": 20},
         }
     }
 
@@ -110,6 +111,11 @@ LOGIN_REDIRECT_URL = "/"
 # Gemini OCR configuration (falls back to mock extractor when empty)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+
+# Folder on this computer where customer folders are created. Empty = off.
+KENDRA_DESKTOP_DIR = os.getenv("KENDRA_DESKTOP_DIR", "").strip()
+if KENDRA_DESKTOP_DIR == "auto":
+    KENDRA_DESKTOP_DIR = str(Path.home() / "Desktop" / "Kendra Customers")
 
 # Privacy retention policy (days) for raw ID uploads
 RAW_DOC_RETENTION_DAYS = int(os.getenv("RAW_DOC_RETENTION_DAYS", "15"))
