@@ -25,6 +25,7 @@ async function ensureBackendPermission(baseUrl) {
   let parsed;
   try { parsed = new URL(baseUrl); } catch { throw new Error("Enter a valid backend URL."); }
   if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Backend URL must use HTTP or HTTPS.");
+  if (parsed.protocol === "http:" && !["localhost", "127.0.0.1"].includes(parsed.hostname)) throw new Error("Use HTTPS for a remote backend.");
   const granted = await chrome.permissions.request({ origins: [parsed.origin + "/*"] });
   if (!granted) throw new Error("Permission to access the backend was not granted.");
 }
