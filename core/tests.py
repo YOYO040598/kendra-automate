@@ -283,8 +283,8 @@ class WhatsAppWebhookTests(TestCase):
         Application.objects.create(kendra=other, citizen=other_citizen, service_type=other_service)
 
         message = _build_my_certificates_message(phone, self.kendra)
-        self.assertIn(self.service.name_en, message)
-        self.assertNotIn(other_service.name_en, message)
+        self.assertIn(self.service.name_mr, message)
+        self.assertNotIn(other_service.name_mr, message)
 
     def test_whatsapp_intake_waits_for_explicit_privacy_consent(self):
         phone = "+919876543210"
