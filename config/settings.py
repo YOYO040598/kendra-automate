@@ -140,8 +140,8 @@ if not DEBUG:
         raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to the production hostname(s).")
     if (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) and not WHATSAPP_APP_SECRET:
         raise ImproperlyConfigured("WHATSAPP_APP_SECRET is required when live WhatsApp credentials are configured.")
-    if (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) and WHATSAPP_VERIFY_TOKEN == "kendra-dev-verify-token":
-        raise ImproperlyConfigured("Set a unique WHATSAPP_VERIFY_TOKEN for the live webhook.")
+    if WHATSAPP_VERIFY_TOKEN == "kendra-dev-verify-token":
+        raise ImproperlyConfigured("Set a unique WHATSAPP_VERIFY_TOKEN before production startup.")
 
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = "None"
