@@ -95,7 +95,7 @@ class WorkflowIntegrationTests(TestCase):
             self.assertIn("/admin/login/", dashboard["Location"])
 
             api = self.client.get(reverse("applications_list_api"))
-            self.assertEqual(api.status_code, 302)
+            self.assertEqual(api.status_code, 401)
 
             from django.contrib.auth import get_user_model
             user = get_user_model().objects.create_user(username="operator-test", password="test-password-123")
