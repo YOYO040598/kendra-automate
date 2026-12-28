@@ -45,11 +45,11 @@ DPDP_CONSENT_MR = (
 def verify_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
     """
     Verify Meta's `X-Hub-Signature-256: sha256=<hex>` header.
-    If WHATSAPP_APP_SECRET is blank (local dev/simulator mode), returns True.
+    If WHATSAPP_APP_SECRET is blank, only local DEBUG mode may bypass verification.
     """
     secret = getattr(settings, "WHATSAPP_APP_SECRET", "")
     if not secret:
-        return True
+        return bool(settings.DEBUG)
     if not signature_header or not signature_header.startswith("sha256="):
         return False
     expected = hmac.new(
