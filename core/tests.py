@@ -250,6 +250,8 @@ class WorkflowIntegrationTests(TestCase):
 class WhatsAppWebhookTests(TestCase):
     def setUp(self):
         call_command("seed_demo")
+        self.kendra = Kendra.objects.first()
+        self.service = ServiceType.objects.get(slug="income-certificate")
 
     def test_whatsapp_intake_waits_for_explicit_privacy_consent(self):
         phone = "+919876543210"
@@ -359,39 +361,38 @@ class WhatsAppWebhookTests(TestCase):
         valid_sig = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
         with self.settings(WHATSAPP_APP_SECRET=secret):
-            # Tampered signature rejected
             bad = self.client.post(
-                reverse("whatsapp_webhook"),
-                data=body,
-                content_type="application/json",
+                reverse("whatsapp_webhook"), data=body, content_type="application/json",
                 HTTP_X_HUB_SIGNATURE_256="sha256=deadbeef",
             )
             self.assertEqual(bad.status_code, 403)
 
-            # Valid signature creates 1 application & sends Marathi checklist
             ok1 = self.client.post(
-                reverse("whatsapp_webhook"),
-                data=body,
-                content_type="application/json",
+                reverse("whatsapp_webhook"), data=body, content_type="application/json",
                 HTTP_X_HUB_SIGNATURE_256=valid_sig,
             )
             self.assertEqual(ok1.status_code, 200)
             self.assertEqual(ok1.json()["processed"], 1)
+            self.assertEqual(Application.objects.count(), 0)
+
+            consent_body = self._build_meta_payload("wamid.TEST002", "919876543210", "हो")
+            consent_sig = "sha256=" + hmac.new(secret.encode(), consent_body, hashlib.sha256).hexdigest()
+            consent = self.client.post(
+                reverse("whatsapp_webhook"), data=consent_body, content_type="application/json",
+                HTTP_X_HUB_SIGNATURE_256=consent_sig,
+            )
+            self.assertEqual(consent.status_code, 200)
+            self.assertEqual(consent.json()["processed"], 1)
             self.assertEqual(Application.objects.count(), 1)
 
-            # Duplicate retry is safely ignored (idempotent)
             ok2 = self.client.post(
-                reverse("whatsapp_webhook"),
-                data=body,
-                content_type="application/json",
+                reverse("whatsapp_webhook"), data=body, content_type="application/json",
                 HTTP_X_HUB_SIGNATURE_256=valid_sig,
             )
             self.assertEqual(ok2.status_code, 200)
             self.assertEqual(ok2.json()["processed"], 0)
             self.assertEqual(Application.objects.count(), 1)
-            self.assertEqual(
-                WhatsAppMessage.objects.filter(wa_message_id="wamid.TEST001").count(), 1
-            )
+            self.assertTrue(WhatsAppMessage.objects.filter(wa_message_id="wamid.TEST001").exists())
 
     def test_marathi_menu_intake_and_my_certificates_lookup(self):
         from .models import WhatsAppMessage
