@@ -133,12 +133,14 @@ CSRF_TRUSTED_ORIGINS = [
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
-    if SECRET_KEY == "dev-only-insecure-secret-key-change-in-production":
+    if SECRET_KEY in {"dev-only-insecure-secret-key-change-in-production", "change-me-to-a-long-random-secret", "change-me"}:
         raise ImproperlyConfigured("Set a unique DJANGO_SECRET_KEY before production startup.")
     if not ALLOWED_HOSTS or ALLOWED_HOSTS == ["localhost", "127.0.0.1"]:
         raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to the production hostname(s).")
     if (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) and not WHATSAPP_APP_SECRET:
         raise ImproperlyConfigured("WHATSAPP_APP_SECRET is required when live WhatsApp credentials are configured.")
+    if (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) and WHATSAPP_VERIFY_TOKEN == "kendra-dev-verify-token":
+        raise ImproperlyConfigured("Set a unique WHATSAPP_VERIFY_TOKEN for the live webhook.")
 
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = "None"
