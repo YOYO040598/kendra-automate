@@ -141,6 +141,7 @@ if not DEBUG:
         raise ImproperlyConfigured("WHATSAPP_APP_SECRET is required when live WhatsApp credentials are configured.")
 
     SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = "None"
     CSRF_COOKIE_SECURE = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
