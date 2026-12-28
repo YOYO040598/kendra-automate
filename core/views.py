@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from functools import wraps
 from datetime import date
@@ -26,6 +27,8 @@ from .services.whatsapp_service import (
     send_receipt_notification,
     verify_webhook_signature,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _save_private_file(app_id: str, filename: str, content: bytes) -> str:
@@ -207,7 +210,12 @@ def application_detail(request, pk):
                 raw_bytes = uploaded.read()
 
                 # 1. Resize / compress to Aaple Sarkar portal limits
-                processed = process_document_for_portal(raw_bytes, uploaded.name, doc_type)
+                try:
+                    processed = process_document_for_portal(raw_bytes, uploaded.name, doc_type)
+                except Exception:
+                    logger.warning("Could not process upload", exc_info=True)
+                    messages.error(request, "This file is damaged or not a readable image/PDF.")
+                    return redirect("application_detail", pk=application.pk)
                 raw_rel = _save_private_file(
                     str(application.id),
                     f"raw_{processed.sanitized_filename}",
@@ -322,14 +330,10 @@ def application_detail(request, pk):
 
 
 def _with_extension_cors(response, request):
-    """Allow the installed Chrome extension to call read-only APIs with its login session."""
-    origin = request.headers.get("Origin", "")
-    if settings.DEBUG:
-        response["Access-Control-Allow-Origin"] = "*"
-    elif origin.startswith("chrome-extension://"):
-        response["Access-Control-Allow-Origin"] = origin
-        response["Access-Control-Allow-Credentials"] = "true"
-        response["Vary"] = "Origin"
+    """CORS for local development only. In production the extension uses host permissions."""
+    if not settings.DEBUG:
+        return response
+    response["Access-Control-Allow-Origin"] = "*"
     response["Access-Control-Allow-Methods"] = "GET, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type"
     return response

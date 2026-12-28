@@ -109,7 +109,7 @@ LOGIN_REDIRECT_URL = "/"
 
 # Gemini OCR configuration (falls back to mock extractor when empty)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
 
 # Privacy retention policy (days) for raw ID uploads
 RAW_DOC_RETENTION_DAYS = int(os.getenv("RAW_DOC_RETENTION_DAYS", "15"))
@@ -154,4 +154,6 @@ if not DEBUG:
     SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]
     SECURE_REFERRER_POLICY = "same-origin"
 
-
+# The Docker health check calls the app on 127.0.0.1 (added after the guards above)
+if "127.0.0.1" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("127.0.0.1")

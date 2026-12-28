@@ -260,7 +260,7 @@ def handle_incoming_message(
             citizen.pending_service_type = chosen
             citizen.save(update_fields=["pending_service_type"])
             consent_prompt = (
-                f"{DPDP_CONSENT_MR}\\n\\n"
+                f"{DPDP_CONSENT_MR}\n\n"
                 "अर्ज तयार करण्यासाठी वरील सूचना वाचून सहमती असल्यास *हो* पाठवा. "
                 "सहमती नसेल तर *नाही* पाठवा. सहमतीपूर्वी अर्ज तयार केला जाणार नाही."
             )
@@ -288,8 +288,8 @@ def handle_incoming_message(
     if message_type in ("image", "document"):
         reply = send_text_message(
             normalized,
-            "धन्यवाद! आपले कागदपत्र प्राप्त झाले आहे. AI तपासणीनंतर आपल्याला कळवले जाईल. "
-            "स्थिती पाहण्यासाठी *माझे दाखले* टाइप करा.",
+            "क्षमस्व, सध्या WhatsApp वरून कागदपत्रे स्वीकारली जात नाहीत. "
+            "कृपया मूळ कागदपत्रे घेऊन सेवा केंद्रावर या.",
         )
         return True, reply
 
