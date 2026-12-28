@@ -57,7 +57,7 @@ python manage.py runserver
 
 ```bash
 cp .env.example .env
-# Set unique DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_PASSWORD,
+# Set DJANGO_DEBUG=False, a unique DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_PASSWORD,
 # DJANGO_CSRF_TRUSTED_ORIGINS, and a unique WHATSAPP_VERIFY_TOKEN in .env.\n# Never keep example credentials.
 docker compose up -d --build
 # Create the first administrator:
