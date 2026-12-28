@@ -21,6 +21,14 @@ function setLogs(items) {
   }
 }
 
+async function ensureBackendPermission(baseUrl) {
+  let parsed;
+  try { parsed = new URL(baseUrl); } catch { throw new Error("Enter a valid backend URL."); }
+  if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Backend URL must use HTTP or HTTPS.");
+  const granted = await chrome.permissions.request({ origins: [parsed.origin + "/*"] });
+  if (!granted) throw new Error("Permission to access the backend was not granted.");
+}
+
 async function loadApplications() {
   const baseUrl = baseUrlInput.value.trim().replace(/\/+$/, "");
   try { await ensureBackendPermission(baseUrl); } catch (err) { setStatus(err.message, "error"); return; }
