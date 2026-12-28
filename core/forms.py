@@ -1,5 +1,5 @@
 from django import forms
-from .models import Application, Document, Kendra, ServiceType
+from .models import Application, Document, Kendra, KendraMembership, ServiceType
 
 
 class NewApplicationForm(forms.Form):
@@ -19,6 +19,16 @@ class NewApplicationForm(forms.Form):
         required=True,
         label="Citizen accepted Marathi DPDP Act privacy & 15-day auto-delete notice",
     )
+
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user and user.is_superuser:
+            self.fields["kendra"].queryset = Kendra.objects.filter(is_active=True)
+        elif user and user.is_authenticated:
+            self.fields["kendra"].queryset = Kendra.objects.filter(
+                is_active=True, memberships__user=user
+            ).distinct()
 
 
 class DocumentUploadForm(forms.Form):
