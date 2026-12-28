@@ -511,6 +511,15 @@ def whatsapp_webhook(request):
         for entry in payload.get("entry", []):
             for change in entry.get("changes", []):
                 value = change.get("value", {})
+                display_number = (value.get("metadata") or {}).get("display_phone_number", "")
+                normalized_display_number = normalize_phone(display_number)
+                matches = [
+                    workspace for workspace in Kendra.objects.filter(is_active=True).exclude(whatsapp_number="")
+                    if normalize_phone(workspace.whatsapp_number) == normalized_display_number
+                ]
+                mapped_kendra = matches[0] if len(matches) == 1 else None
+                if len(matches) > 1:
+                    logger.warning("WhatsApp business number is mapped to multiple Kendra workspaces.")
                 for msg in value.get("messages", []):
                     wa_id = msg.get("id", "")
                     from_number = msg.get("from", "")
@@ -520,7 +529,7 @@ def whatsapp_webhook(request):
                         text_body = (msg.get("text") or {}).get("body", "")
                     if wa_id and from_number:
                         did_process, _ = handle_incoming_message(
-                            wa_id, from_number, text_body, message_type=msg_type
+                            wa_id, from_number, text_body, message_type=msg_type, kendra=mapped_kendra
                         )
                         if did_process:
                             processed_count += 1
