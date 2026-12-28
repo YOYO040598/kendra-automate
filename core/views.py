@@ -99,7 +99,7 @@ def _visible_kendra_ids(user):
         return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
     if user.is_authenticated:
         return KendraMembership.objects.filter(
-            user=user, kendra__is_active=True
+            user=user
         ).values_list("kendra_id", flat=True)
     if settings.DEBUG:
         return Kendra.objects.filter(is_active=True).values_list("pk", flat=True)
