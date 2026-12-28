@@ -62,7 +62,7 @@ cp .env.example .env
 docker compose up -d --build
 # Create the first administrator:
 docker compose exec web python manage.py createsuperuser
-# Create operator accounts and KendraMembership records in Django admin.
+# Set Kendra.whatsapp_number to the matching Meta business display number.\n# Create operator accounts and KendraMembership records in Django admin.
 # Operators sign in at https://YOUR_HOST/operator-login/ before using the extension.
 ```
 
