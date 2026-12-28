@@ -57,9 +57,13 @@ python manage.py runserver
 
 ```bash
 cp .env.example .env
-# Fill DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_PASSWORD,
-# GEMINI_API_KEY, and WhatsApp Cloud API keys in .env
+# Set unique DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, POSTGRES_PASSWORD,
+# and DJANGO_CSRF_TRUSTED_ORIGINS in .env. Never keep example credentials.
 docker compose up -d --build
+# Create the first administrator:
+docker compose exec web python manage.py createsuperuser
+# Create operator accounts and KendraMembership records in Django admin.
+# Operators sign in at https://YOUR_HOST/operator-login/ before using the extension.
 ```
 
 Services started:
