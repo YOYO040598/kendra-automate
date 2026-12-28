@@ -136,6 +136,8 @@ X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
     if SECRET_KEY in {"dev-only-insecure-secret-key-change-in-production", "change-me-to-a-long-random-secret", "change-me"}:
         raise ImproperlyConfigured("Set a unique DJANGO_SECRET_KEY before production startup.")
+    if os.getenv("POSTGRES_DB") and os.getenv("POSTGRES_PASSWORD", "") in {"", "change-me-db-password"}:
+        raise ImproperlyConfigured("Set a unique POSTGRES_PASSWORD before production startup.")
     if not ALLOWED_HOSTS or ALLOWED_HOSTS == ["localhost", "127.0.0.1"]:
         raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to the production hostname(s).")
     if (WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID) and not WHATSAPP_APP_SECRET:
