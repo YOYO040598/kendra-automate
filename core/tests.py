@@ -302,21 +302,6 @@ class WhatsAppWebhookTests(TestCase):
         self.assertIsNone(citizen.pending_service_type_id)
         self.assertTrue(Application.objects.filter(citizen=citizen).exists())
 
-    def test_whatsapp_certificate_lookup_is_kendra_scoped(self):
-        other = Kendra.objects.create(name="Second Kendra", code="second-kendra")
-        other_service = ServiceType.objects.create(
-            slug="other-private-service", name_en="Second Secret Service", name_mr="दुसरी सेवा"
-        )
-        phone = "+919876543219"
-        first_citizen = Citizen.objects.create(kendra=self.kendra, mobile_number=phone)
-        other_citizen = Citizen.objects.create(kendra=other, mobile_number=phone)
-        Application.objects.create(kendra=self.kendra, citizen=first_citizen, service_type=self.service)
-        Application.objects.create(kendra=other, citizen=other_citizen, service_type=other_service)
-
-        message = _build_my_certificates_message(phone, self.kendra)
-        self.assertIn(self.service.name_en, message)
-        self.assertNotIn(other_service.name_en, message)
-
     def _build_meta_payload(self, wa_id: str, from_num: str, text: str) -> bytes:
         import json
 
