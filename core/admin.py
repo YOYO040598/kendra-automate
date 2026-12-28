@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Application, AuditLog, Citizen, Document, Kendra, ServiceType, WhatsAppMessage
+from .models import Application, AuditLog, Citizen, Document, Kendra, KendraMembership, ServiceType, WhatsAppMessage
 
 
 @admin.register(Kendra)
@@ -46,3 +46,10 @@ class WhatsAppMessageAdmin(admin.ModelAdmin):
     list_display = ("created_at", "direction", "phone_number", "delivery_mode", "wa_message_id")
     list_filter = ("direction", "delivery_mode")
     search_fields = ("phone_number", "body", "wa_message_id")
+
+
+@admin.register(KendraMembership)
+class KendraMembershipAdmin(admin.ModelAdmin):
+    list_display = ("user", "kendra", "role", "created_at")
+    list_filter = ("role", "kendra")
+    search_fields = ("user__username", "kendra__name", "kendra__code")
