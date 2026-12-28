@@ -17,6 +17,7 @@
       <div class="field">
         <label for="{{ form.mobile_number.id_for_label }}">Citizen WhatsApp Mobile</label>
         {{ form.mobile_number }}
+        {{ form.mobile_number.errors }}
       </div>
       <div class="field" style="display:flex; gap:8px; align-items:flex-start;">
         {{ form.consent_confirmed }}

@@ -1,5 +1,10 @@
+import pymupdf
 from django import forms
 from .models import Application, Document, Kendra, KendraMembership, ServiceType
+from .services.whatsapp_service import normalize_phone
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ALLOWED_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".pdf")
 
 
 class NewApplicationForm(forms.Form):
@@ -30,6 +35,13 @@ class NewApplicationForm(forms.Form):
                 is_active=True, memberships__user=user
             ).distinct()
 
+    def clean_mobile_number(self):
+        # Same +91 format as WhatsApp, so one citizen is not stored twice
+        number = normalize_phone(self.cleaned_data["mobile_number"])
+        if not (number.startswith("+91") and len(number) == 13 and number[1:].isdigit()):
+            raise forms.ValidationError("Enter a 10-digit Indian mobile number.")
+        return number
+
 
 class DocumentUploadForm(forms.Form):
     doc_type = forms.ChoiceField(
@@ -39,6 +51,24 @@ class DocumentUploadForm(forms.Form):
     file = forms.FileField(
         widget=forms.ClearableFileInput(attrs={"class": "input"}),
     )
+
+    def clean_file(self):
+        uploaded = self.cleaned_data["file"]
+        name = uploaded.name.lower()
+        if uploaded.size > MAX_UPLOAD_BYTES:
+            raise forms.ValidationError("File is larger than 10 MB.")
+        if not name.endswith(ALLOWED_EXTENSIONS):
+            raise forms.ValidationError("Only JPG, PNG, WEBP or PDF files are allowed.")
+        if name.endswith(".pdf"):
+            data = uploaded.read()
+            uploaded.seek(0)
+            try:
+                with pymupdf.open(stream=data, filetype="pdf") as pdf:
+                    if not data.startswith(b"%PDF") or pdf.page_count == 0:
+                        raise ValueError("not a PDF")
+            except Exception:
+                raise forms.ValidationError("This PDF is damaged and cannot be opened.")
+        return uploaded
 
 
 class ApplicationReviewForm(forms.ModelForm):

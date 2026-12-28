@@ -103,7 +103,7 @@
   <main class="container">
     {% if messages %}
       {% for message in messages %}
-        <div class="alert alert-success">{{ message }}</div>
+        <div class="alert {% if message.tags == 'error' %}alert-warn{% else %}alert-success{% endif %}">{{ message }}</div>
       {% endfor %}
     {% endif %}
     {% block content %}{% endblock %}

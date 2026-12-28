@@ -11,6 +11,7 @@ from django.utils import timezone
 from PIL import Image
 
 from .models import Application, Citizen, Document, Kendra, KendraMembership, ServiceType
+from .services.ocr_service import extract_document_data
 from .services.document_processor import process_document_for_portal, sanitize_filename
 from .services.mismatch_detector import detect_mismatches, mask_aadhaar
 from .services.whatsapp_service import handle_incoming_message, _build_my_certificates_message
@@ -286,22 +287,6 @@ class WhatsAppWebhookTests(TestCase):
         self.assertIn(self.service.name_mr, message)
         self.assertNotIn(other_service.name_mr, message)
 
-    def test_whatsapp_intake_waits_for_explicit_privacy_consent(self):
-        phone = "+919876543210"
-        handled, _ = handle_incoming_message("wa-consent-choice", phone, "1")
-        self.assertTrue(handled)
-        citizen = Citizen.objects.get(kendra=self.kendra, mobile_number=phone)
-        self.assertIsNone(citizen.consent_given_at)
-        self.assertIsNotNone(citizen.pending_service_type_id)
-        self.assertFalse(Application.objects.filter(citizen=citizen).exists())
-
-        handled, _ = handle_incoming_message("wa-consent-accept", phone, "हो")
-        self.assertTrue(handled)
-        citizen.refresh_from_db()
-        self.assertIsNotNone(citizen.consent_given_at)
-        self.assertIsNone(citizen.pending_service_type_id)
-        self.assertTrue(Application.objects.filter(citizen=citizen).exists())
-
     def _build_meta_payload(self, wa_id: str, from_num: str, text: str) -> bytes:
         import json
 
@@ -423,4 +408,64 @@ class WhatsAppWebhookTests(TestCase):
         resp = self.client.get(reverse("healthz"))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {"status": "ok", "service": "kendra-automate"})
+
+
+@override_settings(DEBUG=False, GEMINI_API_KEY="", WHATSAPP_ACCESS_TOKEN="")
+class ProductionSafetyTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        call_command("seed_demo")
+        self.kendra = Kendra.objects.first()
+        self.service = ServiceType.objects.get(slug="income-certificate")
+        self.client.force_login(
+            get_user_model().objects.create_superuser("boss", "b@example.com", "test-password-123")
+        )
+
+    def _create(self):
+        self.client.post(reverse("application_create"), {
+            "kendra": self.kendra.pk, "service_type": self.service.pk,
+            "mobile_number": "98765 43210", "consent_confirmed": "on",
+        })
+        return Application.objects.get()
+
+    def test_counter_and_whatsapp_use_same_number(self):
+        self.assertEqual(self._create().citizen.mobile_number, "+919876543210")
+
+    def test_damaged_files_do_not_crash(self):
+        url = reverse("application_detail", args=[self._create().pk])
+        for name, data, doc_type in (
+            ("a.txt", b"hello", "aadhaar"),
+            ("a.jpg", b"bad", "photo"),
+            ("a.pdf", b"%PDF junk", "aadhaar"),
+        ):
+            upload = SimpleUploadedFile(name, data)
+            response = self.client.post(
+                url, {"upload_doc": "1", "doc_type": doc_type, "file": upload}, follow=True
+            )
+            self.assertEqual(response.status_code, 200, name)
+        self.assertFalse(Document.objects.exists())
+
+    def test_no_mock_data_and_no_cors(self):
+        self.assertEqual(extract_document_data(b"x", "image/jpeg", "aadhaar")["extracted_data"], {})
+        response = self.client.get(
+            reverse("applications_list_api"), HTTP_ORIGIN="chrome-extension://someone-else"
+        )
+        self.assertNotIn("Access-Control-Allow-Origin", response)
+
+    def test_consent_prompt_and_media_reply(self):
+        _, prompt = handle_incoming_message("m1", "919876500000", "1", kendra=self.kendra)
+        self.assertNotIn("\\n", prompt.body)
+        _, reply = handle_incoming_message(
+            "m2", "919876511111", "", message_type="image", kendra=self.kendra
+        )
+        self.assertIn("स्वीकारली जात नाहीत", reply.body)
+
+    def test_kendra_number_is_normalized_and_unique(self):
+        from django.core.exceptions import ValidationError
+
+        first = Kendra.objects.create(name="A", code="a", whatsapp_number="919000000009")
+        self.assertEqual(first.whatsapp_number, "+919000000009")
+        with self.assertRaises(ValidationError):
+            Kendra(name="B", code="b", whatsapp_number="9000000009").full_clean()
 

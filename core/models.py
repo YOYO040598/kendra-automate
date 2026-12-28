@@ -20,6 +20,20 @@ class Kendra(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def clean(self):
+        super().clean()
+        self._normalize_whatsapp_number()
+
+    def save(self, *args, **kwargs):
+        self._normalize_whatsapp_number()
+        super().save(*args, **kwargs)
+
+    def _normalize_whatsapp_number(self):
+        if self.whatsapp_number:
+            from core.services.whatsapp_service import normalize_phone
+
+            self.whatsapp_number = normalize_phone(self.whatsapp_number)
+
     class Meta:
         ordering = ["name"]
         constraints = [

@@ -47,6 +47,7 @@
           <div class="field">
             <label for="{{ upload_form.file.id_for_label }}">Photo / PDF File</label>
             {{ upload_form.file }}
+            {% if upload_form.file.errors %}<div style="color:var(--danger); font-size:0.8rem;">{{ upload_form.file.errors }}</div>{% endif %}
           </div>
           <button type="submit" name="upload_doc" value="1" class="btn btn-primary">
             Resize &amp; Run AI Pre-Check

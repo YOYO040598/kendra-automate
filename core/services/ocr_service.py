@@ -109,7 +109,15 @@ def extract_document_data(file_bytes: bytes, mime_type: str, doc_type: str) -> d
 
     api_key = getattr(settings, "GEMINI_API_KEY", "")
     if not api_key:
-        return _mock_extract(doc_type)
+        if settings.DEBUG:
+            return _mock_extract(doc_type)
+        return {
+            "engine": "disabled",
+            "extracted_data": {},
+            "is_blurry_or_incomplete": False,
+            "quality_feedback_mr": "",
+            "confidence": {},
+        }
 
     try:
         from google import genai
